@@ -5,3 +5,17 @@ server {
     location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; try_files $uri =404; }
     location / { return 301 https://$host$request_uri; }
 }
+
+server {
+    listen 127.0.0.1:8444 ssl;
+    server_name site-assistant.bezrabotnyi.com;
+    ssl_certificate /etc/letsencrypt/live/site-assistant.bezrabotnyi.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/site-assistant.bezrabotnyi.com/privkey.pem;
+    client_max_body_size 64k;
+    location / {
+        proxy_pass http://127.0.0.1:37878;
+        proxy_set_header Host $host;
+        proxy_set_header Cookie "";
+        proxy_read_timeout 120s;
+    }
+}

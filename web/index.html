@@ -1,0 +1,26 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Site Assistant · Живая демонстрация</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142d33;background:#f3f6f5;font:16px/1.55 system-ui,sans-serif}header{display:flex;align-items:center;justify-content:space-between;padding:19px 5vw;background:white;border-bottom:1px solid #dce6e4}header b{letter-spacing:-.6px;font-size:21px}a{color:#135e52;text-underline-offset:4px}
+main{width:min(890px,90vw);margin:5vh auto 100px}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.045em;line-height:1.07;max-width:720px;margin:15px 0}p{color:#47616a;max-width:650px}small{letter-spacing:.09em;font-weight:700;color:#197461;text-transform:uppercase}
+article{display:grid;grid-template-columns:1.3fr 1fr;gap:22px;margin-top:32px;align-items:start}section,aside{padding:26px;border-radius:20px;background:white;border:1px solid #dce7e3}aside{background:#e0f2ea}h2{margin:0 0 18px;font-size:22px;letter-spacing:-.6px}label{display:block;font-weight:550;margin:14px 0 5px}input:not([type=checkbox]),textarea,select{display:block;width:100%;border:1px solid #bccfca;background:#fdfefe;border-radius:9px;padding:10px;font:inherit;color:inherit}textarea{min-height:86px;resize:vertical}input[type=checkbox]{accent-color:#176858;width:18px;height:18px;vertical-align:middle}button{margin-top:16px;border:0;border-radius:10px;padding:12px 18px;background:#124b47;color:white;cursor:pointer;font:inherit;font-weight:600}aside button{background:white;color:#125343}blockquote{margin:15px 0;border-left:3px solid #279579;padding-left:15px}#receipt{font-weight:600;color:#15644e}footer{margin-top:22px;color:#547071;font-size:14px}code{display:block;word-break:break-all} @media(max-width:760px){article{display:flex;flex-direction:column-reverse}section,aside{width:100%}}
+</style></head><body data-sa-id="scenario-editor">
+<header><b>✦ Site Assistant</b><a href="/admin">Кабинет владельца</a></header>
+<main><small>Интерактивная демонстрация</small><h1>Поручите помощнику заполнить форму</h1><p>Попробуйте на учебном сценарии. Помощник действует прямо на этой странице. Вы можете остановить его или продолжить самостоятельно.</p>
+<article><section><h2>Новый сценарий</h2><form id="scenario">
+<label for="title">Название сценария</label><input id="title" data-sa-id="title" required autocomplete="off">
+<label for="description">Описание</label><textarea id="description" data-sa-id="description"></textarea>
+<label for="level">Сложность</label><select id="level" data-sa-id="level"><option>Начальная</option><option>Средняя</option><option>Высокая</option></select>
+<label><input id="criterion" data-sa-id="base-analysis" type="checkbox"> Базовый анализ разговора</label>
+<button data-sa-id="save" type="submit">Сохранить черновик</button><p id="receipt" role="status"></p></form></section>
+<aside data-sa-private><small>Попробуйте команду</small><blockquote>Назови сценарий «Продажа CRM». Выбери среднюю сложность и включи базовый анализ разговора. Не сохраняй.</blockquote><button id="sample">Попробовать в чате ↗</button><p>В режиме «Покажи» помощник укажет на нужное поле и дождётся вашего действия.</p><p>Черновик хранится только в этой вкладке. Для демонстрации используйте вымышленные данные.</p></aside></article>
+<footer>На этой странице учитываются нажатия на элементы формы без содержимого полей. <button id="consent" data-sa-private>Отключить аналитику</button></footer></main>
+<script>
+const form=document.querySelector('#scenario');
+const draft=JSON.parse(sessionStorage.getItem('demo-draft')||'{}');
+for(const el of form.elements)if(el.id&&el.id in draft){if(el.type==='checkbox')el.checked=draft[el.id];else el.value=draft[el.id]}
+form.onsubmit=e=>{e.preventDefault();const fields=[...form.elements].filter(el=>el.id);sessionStorage.setItem('demo-draft',JSON.stringify(Object.fromEntries(fields.map(el=>[el.id,el.type==='checkbox'?el.checked:el.value]))));document.querySelector('#receipt').textContent='Черновик сохранён в этой вкладке.'};
+document.querySelector('#sample').onclick=()=>{const r=document.querySelector('site-assistant-widget')?.shadowRoot;if(!r?.querySelector('#goal'))return;r.querySelector('#launcher').click();r.querySelector('#goal').value=document.querySelector('blockquote').textContent;r.querySelector('#goal').focus()};
+document.querySelector('#consent').onclick=e=>{document.querySelector('site-assistant-widget')?.dispatchEvent(new CustomEvent('site-assistant:consent',{detail:false}));e.target.textContent='Аналитика отключена';e.target.disabled=true};
+</script>
+<script src="/v1.js" data-project="demo" async></script></body></html>

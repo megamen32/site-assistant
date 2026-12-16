@@ -1,0 +1,1 @@
+{"name":"site-assistant-acceptance","private":true,"type":"module","scripts":{"test":"node tests/browser.mjs"},"devDependencies":{"playwright-core":"1.58.2"}}
