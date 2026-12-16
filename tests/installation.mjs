@@ -19,6 +19,7 @@ const provider=await listen(async(req,res)=>{
     q.request==='next'&&!q.completed.length?{steps:[step('Далее')],more:true}:
     q.request==='submit'?{steps:[step('Записать')]}:
     q.request==='flag'?{steps:[step('Доставка',true)]}:
+    q.request==='clear'?{steps:[step('Город','')]}:
     {steps:[step('Город','Казань')]};
   res.setHeader('content-type','application/json');
   res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(plan)}}],usage:{prompt_tokens:120,completion_tokens:10}}));
@@ -73,12 +74,15 @@ try {
   assert.equal(await p.innerText('#status'),'Проверено');
   assert.equal(prompts[0].model,'second');assert.doesNotMatch(JSON.stringify(prompts),/test-(value|private|secret)/);
   await ask('city','explain');await finished();assert.equal(await city.inputValue(),'test-value');
+  await ask('clear');await p.locator('#send:enabled, #question:visible').first().waitFor();
+  assert.equal(await city.inputValue(),'test-value');await p.click('#stop');
   await ask('city','show');await p.locator('#prompt').waitFor();assert.equal(await city.inputValue(),'test-value');
   await city.fill('Казань');await finished();assert.equal(await p.innerText('#status'),'Проверено');
   await ask('submit');await p.locator('#yes').waitFor();await p.click('#stop');assert.equal(writes,0);
   await ask('submit');await p.locator('#yes').waitFor();await city.click();await finished();
   assert.match(await p.innerText('#status'),/Управление у вас/);assert.equal(writes,0);
   await ask('next');await p.click('#yes');await p.waitForURL(site.origin+'/address');
+  await p.click('#yes');
   await p.waitForFunction(()=>document.querySelector('[data-sa-id=city]').value==='Казань');
   await finished();assert.deepEqual(prompts.at(-1).completed,['Далее']);
   await owner.click('#refresh');await owner.locator('#events table').waitFor();

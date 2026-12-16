@@ -30,4 +30,13 @@ try {
   }));
   assert.deepEqual(errors,[]);
   console.log('PASS: natural language → real form, level, checked criterion, cursor, no submit',Date.now()-started,'ms',await p.locator('#usage').innerText());
+  await p.fill('#goal','Сохрани черновик');
+  await p.click('#send');
+  await p.locator('#send:enabled, #question:visible').first().waitFor({timeout:115000});
+  assert.equal(await p.locator('#title').inputValue(),'Продажа CRM');
+  assert.match(await p.locator('#prompt').innerText(),/Сохранить черновик/);
+  assert.equal(await p.locator('#receipt').textContent(),'');
+  await p.click('#stop');
+  assert.equal(await p.locator('#receipt').textContent(),'');
+  console.log('PASS: save requires approval; cancelling preserves edits');
 } finally {await browser.close()}

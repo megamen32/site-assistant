@@ -71,22 +71,24 @@ function observe(){
     const node={id:map.size+1,role,name};
     if(role==='check')node.checked=el.checked??(el.getAttribute('aria-checked')==='true');
     if(role==='select')node.options=[...el.options].filter(o=>!o.disabled).slice(0,40).map(o=>o.label.slice(0,100));
-    map.set(node.id,{node,el,selector:n.selector});
+    map.set(node.id,{node,el,selector:n.selector,initial:stateOf(el,role)});
     if(map.size===120)break;
   }
   return map;
 }
 const checked = el => el.checked??(el.getAttribute('aria-checked')==='true');
-function matches({el,node},value){
-  switch(node.role){
-    case 'check': return checked(el)===value;
-    case 'select': return el.selectedOptions[0]?.label===value;
-    case 'text': return (el.isContentEditable?el.textContent:el.value)===value;
-    default:return false;
+function stateOf(el,role){
+  switch(role){
+    case 'check': return checked(el);
+    case 'select': return el.selectedOptions[0]?.label;
+    case 'text': return el.isContentEditable?el.textContent:el.value;
+    case 'link': return el.href;
+    default:return el.formAction;
   }
 }
+function matches({el,node},value){return value!=null&&stateOf(el,node.role)===value;}
 function current(t, address){
-  if(location.href!==address||!t.el.isConnected||document.querySelector(t.selector)!==t.el)return false;
+  if(location.href!==address||!t.el.isConnected||document.querySelector(t.selector)!==t.el||stateOf(t.el,t.node.role)!==t.initial)return false;
   return [...observe().values()].some(x=>x.el===t.el&&x.node.name===t.node.name&&x.node.role===t.node.role);
 }
 function say(text,who='assistant'){
@@ -117,7 +119,9 @@ function human(e){
 function assertRunning(run){if(active!==run||!mount.isConnected||document.hidden)throw Error('Остановлено');}
 function waitHuman(run,t,value,guide){
   const question=$('#question');question.hidden=false;
-  $('#prompt').textContent=guide?`Ваш шаг: ${t.node.name}${value!=null?' → '+value:''}`:`Нажать «${t.node.name}»?`;
+  const label=typeof value==='boolean'?(value?'Включить':'Выключить'):value;
+  $('#prompt').textContent=guide?`Ваш шаг: ${t.node.name}${label!=null?' → '+label:''}`:
+    t.node.role==='text'?value?`Заменить содержимое поля «${t.node.name}» на «${value}»?`:`Очистить поле «${t.node.name}»?`:`Нажать «${t.node.name}»?`;
   $('#yes').hidden=guide;
   return new Promise((resolve,reject)=>{
     const finish=()=>{question.hidden=true;run.guide=null;resolve()};
@@ -140,7 +144,8 @@ async function perform(run,t,step,address,more){
   paintCursor('move',x,y);
   status(node.name);
   if(run.mode==='show')return waitHuman(run,t,value,true);
-  if(navigates&&(config.confirm||el.matches('[type=submit],button:not([type])')&&el.form))await waitHuman(run,t,value,false);
+  const replace=node.role==='text'&&t.initial!=='';
+  if(replace||navigates&&(config.confirm||el.matches('[type=submit],button:not([type])')&&el.form))await waitHuman(run,t,value,false);
   await delay(370);assertRunning(run);
   if(!current(t,address))throw Error('Выбранный элемент изменился. Проверьте страницу.');
   if(more&&navigates)storage.set(':resume',JSON.stringify({task:run.task,goal:run.goal,mode:run.mode,done:[...run.done,node.name],expires:Date.now()+45000}));
