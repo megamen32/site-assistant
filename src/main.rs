@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod agent_probe;
+mod pages;
 mod policy;
 mod store;
 #[cfg(test)]
@@ -8,7 +9,7 @@ use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 use policy::*;
@@ -359,14 +360,7 @@ async fn main() {
         .layer(axum::middleware::from_fn(public_headers));
     let router = Router::new()
         .merge(public)
-        .route(
-            "/",
-            get(|| async { Html(include_str!("../web/index.html")) }),
-        )
-        .route(
-            "/admin",
-            get(|| async { Html(include_str!("../web/admin.html")) }),
-        )
+        .merge(pages::routes())
         .route(
             "/v1.js",
             get(|| async {

@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
+import { checkLanding } from './landing.mjs';
 
 const listen = async (handler) => {
   const server = createServer(handler).listen(0, '127.0.0.1');
@@ -77,6 +78,7 @@ try {
     executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome',
     chromiumSandbox: process.env.CI !== 'true',
   });
+  await checkLanding(browser, base);
   const owner = await browser.newPage();
   owner.setDefaultTimeout(5000);
   await owner.goto(base + '/admin');
