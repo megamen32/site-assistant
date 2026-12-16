@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
 import { checkLanding } from './landing.mjs';
+import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ const provider = await listen(async (req, res) => {
     if (goal === 'Лимит поставщика') return res.writeHead(429).end();
     const invalid = goal === 'Некорректный инструмент';
     const type = goal === 'Введи Казань';
-    const batch = goal === 'Все рюкзаки в избранное';
+    const batch = goal === 'Выбери все доступные варианты';
     const change = goal === 'Включи доставку' || invalid || type || batch;
     const message = change
       ? {
@@ -48,7 +49,12 @@ const provider = await listen(async (req, res) => {
         }
       : {
           role: 'assistant',
-          content: messages.at(-1).role === 'tool' ? '' : 'local/test',
+          content:
+            messages.at(-1).role === 'tool'
+              ? ''
+              : goal === 'А теперь?'
+                ? 'Уточните, какие варианты выбрать?'
+                : 'local/test',
           reasoning: 'internal-only',
         };
     res.setHeader('content-type', 'application/json');
@@ -311,6 +317,7 @@ try {
   await finished();
   assert.equal(await check.isChecked(), true, await p.innerText('#feed'));
   assert.equal(await p.innerText('#status'), 'Проверено');
+  await checkDev(p);
   await ask('ты какая модель?');
   await finished();
   assert.match(await p.innerText('#feed'), /local\/test/);
@@ -341,6 +348,7 @@ try {
   await finished();
   assert.equal(await p.innerText('#status'), 'Остановлено');
   assert.equal(calls.length, 5);
+  assert.match(await p.locator('#diagnostics').textContent(), /429/);
   assert.deepEqual((await report('shop')).usage, []);
   await p.goto(site.origin);
   await p.locator('#launcher').waitFor();
@@ -348,6 +356,7 @@ try {
   assert.equal(await p.locator('#launcher span').innerText(), 'shop');
   assert.equal(await p.locator('site-assistant-widget').count(), 1);
   await p.click('#launcher');
+  assert.equal(await p.locator('#diagnostics:visible').count(), 0);
   await city.fill('');
   await p.route(
     '**/chat/completions',
@@ -361,33 +370,12 @@ try {
   await finished();
   assert.equal(await city.inputValue(), 'Казань');
   assert.doesNotMatch(calls.at(-1).messages[0].content, /Город/);
-  await p.evaluate(() => {
-    for (const [i, name] of ['Рюкзаки', 'Рюкзаки', 'Сумки', 'Рюкзаки'].entries()) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.dataset.saGroup = `В избранное: ${name}`;
-      b.textContent = name;
-      b.ariaPressed = String(i === 0);
-      b.onclick = () => (b.ariaPressed = String(b.ariaPressed !== 'true'));
-      document.body.append(b);
-    }
-  });
-  const states = () =>
-    p.locator('[data-sa-group]').evaluateAll((bs) => bs.map((b) => b.ariaPressed));
-  await ask('Все рюкзаки в избранное');
-  await p.locator('#send:enabled,#question:visible').first().waitFor();
-  assert.match(await p.innerText('#prompt'), /Рюкзаки.*2/);
-  assert.deepEqual(await states(), ['true', 'false', 'false', 'false']);
-  await p
-    .locator('[data-sa-group]')
-    .last()
-    .evaluate((b) => b.after(b.cloneNode(true)));
-  await p.click('#stop');
-  await ask('Все рюкзаки в избранное');
-  await p.click('#yes');
-  await finished();
-  assert.deepEqual(await states(), ['true', 'true', 'false', 'true', 'false']);
-  assert.equal(await p.innerText('#status'), 'Проверено');
+  await checkSelection({ p, ask, finished, calls });
+  snippet = snippet.replace(
+    '<script ',
+    '<script data-settings="false" data-settings-time="true" data-diag-time="true" data-diag-images="false" data-analytics="off" ',
+  );
+  await checkFlags({ p, ask, finished, owner, token, site, report, posted });
   assert.deepEqual(errors, []);
   console.log('PASS: installation, modes, privacy, budgets, channels and grouped actions');
 } finally {

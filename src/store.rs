@@ -1,6 +1,6 @@
 use super::{Api, DENIED, INTERNAL, INVALID, LIMIT, Project, Provider, policy::*};
 use rusqlite::{Connection, params};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub fn init(path: &str, origin: &str, model: &str) -> rusqlite::Result<Connection> {
@@ -11,6 +11,10 @@ pub fn init(path: &str, origin: &str, model: &str) -> rusqlite::Result<Connectio
  CREATE INDEX IF NOT EXISTS calls_window ON calls(project,at);
  CREATE TABLE IF NOT EXISTS events(project TEXT,id TEXT, at INTEGER DEFAULT (unixepoch()),visit TEXT, task TEXT, screen TEXT, target TEXT, author TEXT, kind TEXT, PRIMARY KEY(project,id));
  CREATE INDEX IF NOT EXISTS event_window ON events(project,at);
+ CREATE INDEX IF NOT EXISTS event_task ON events(project,task);
+ CREATE TABLE IF NOT EXISTS call_details(project TEXT, op TEXT, at INTEGER DEFAULT (unixepoch()), details TEXT, PRIMARY KEY(project,op));
+ CREATE INDEX IF NOT EXISTS details_window ON call_details(project,at);
+ DELETE FROM call_details WHERE at<unixepoch('now','-30 days');
  DELETE FROM events WHERE at<unixepoch('now','-30 days');")?;
     let demo = json!({"origin":origin,"name":"Помощник","model":model,"enabled":true,"analytics":true,"steps":12,"monthly":1000000,"per_task":24000,"instructions":"","confirm":true});
     db.execute(
@@ -91,7 +95,29 @@ pub struct Event {
     target: String,
     author: String,
     kind: String,
+    call: Option<CallSummary>,
 }
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CallSummary {
+    operation: String,
+    status: u16,
+    ms: u32,
+    messages: u16,
+    images: u16,
+    tools: Vec<String>,
+    requested: Vec<String>,
+}
+
+fn valid_summary(call: &CallSummary) -> bool {
+    slug(&call.operation)
+        && (call.status == 0 || (100..600).contains(&call.status))
+        && [&call.tools, &call.requested]
+            .iter()
+            .all(|names| names.len() <= 32 && names.iter().all(|n| slug(n)))
+}
+
 pub fn collect(db: &mut Connection, project: &str, batch: &[Event]) -> Api<()> {
     if batch.len() > 50 {
         return Err(INVALID);
@@ -102,7 +128,29 @@ pub fn collect(db: &mut Connection, project: &str, batch: &[Event]) -> Api<()> {
         [project],
     )
     .map_err(|_| INTERNAL)?;
+    tx.execute(
+        "DELETE FROM call_details WHERE project=? AND at<unixepoch('now','-30 days')",
+        [project],
+    )
+    .map_err(|_| INTERNAL)?;
     for e in batch {
+        if let Some(call) = &e.call {
+            if e.kind != "inference"
+                || e.author != "agent"
+                || !slug(&e.task)
+                || !valid_summary(call)
+            {
+                return Err(INVALID);
+            }
+            // Only enrich an existing call. Usage and prices always come from the gateway.
+            tx.execute(
+                "INSERT OR IGNORE INTO call_details(project,op,details)
+                SELECT project,op,? FROM calls WHERE project=? AND op=? AND task=?",
+                params![json!(call).to_string(), project, call.operation, e.task],
+            )
+            .map_err(|_| INTERNAL)?;
+            continue;
+        }
         if ![&e.id, &e.visit, &e.task, &e.screen, &e.target]
             .iter()
             .all(|s| slug(s))
@@ -131,7 +179,33 @@ pub fn report(db: &Connection, id: &str) -> Api<Value> {
     let events=counts.query_map([id],|r|Ok(json!({"author":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"screen":r.get::<_,String>(2)?,"target":r.get::<_,String>(3)?,"count":r.get::<_,i64>(4)?,"visits":r.get::<_,i64>(5)?}))).map_err(|_|INTERNAL)?.collect::<Result<Vec<_>,_>>().map_err(|_|INTERNAL)?;
     let mut stmt=db.prepare("SELECT model,date(at,'unixepoch'),sum(tokens),coalesce(sum(input),0),coalesce(sum(output),0),coalesce(sum(cost),0),count(distinct task),sum(status='pending') FROM calls WHERE project=? AND at>=unixepoch('now','start of month') GROUP BY 1,2 ORDER BY 2 DESC").map_err(|_|INTERNAL)?;
     let usage=stmt.query_map([id],|r|Ok(json!({"model":r.get::<_,String>(0)?,"day":r.get::<_,String>(1)?,"budget_used":r.get::<_,i64>(2)?,"input":r.get::<_,i64>(3)?,"output":r.get::<_,i64>(4)?,"micro_usd":r.get::<_,i64>(5)?,"tasks":r.get::<_,i64>(6)?,"pending":r.get::<_,i64>(7)?}))).map_err(|_|INTERNAL)?.collect::<Result<Vec<_>,_>>().map_err(|_|INTERNAL)?;
-    Ok(json!({"events":events,"usage":usage}))
+    Ok(json!({"events":events,"usage":usage,"trace":recent_calls(db,id)?}))
+}
+
+fn recent_calls(db: &Connection, project: &str) -> Api<Vec<Value>> {
+    let mut stmt=db.prepare("SELECT d.details,c.task,c.model,c.at,c.input,c.output,c.cost,
+        (SELECT kind FROM events e WHERE e.project=c.project AND e.task=c.task
+          AND e.author='widget' AND e.kind!='start' ORDER BY e.rowid DESC LIMIT 1),
+        (SELECT count(*) FROM events e WHERE e.project=c.project AND e.task=c.task AND e.author='agent')
+        FROM call_details d JOIN calls c ON c.project=d.project AND c.op=d.op
+        WHERE d.project=? AND d.at>=unixepoch('now','-30 days') ORDER BY d.at DESC,d.rowid DESC LIMIT 100").map_err(|_|INTERNAL)?;
+    stmt.query_map([project], |row| {
+        let details: String = row.get(0)?;
+        let mut item: Value =
+            serde_json::from_str(&details).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        item["task"] = json!(row.get::<_, String>(1)?);
+        item["model"] = json!(row.get::<_, String>(2)?);
+        item["at"] = json!(row.get::<_, i64>(3)?);
+        item["input"] = json!(row.get::<_, Option<i64>>(4)?);
+        item["output"] = json!(row.get::<_, Option<i64>>(5)?);
+        item["cost"] = json!(row.get::<_, Option<i64>>(6)?);
+        item["outcome"] = json!(row.get::<_, Option<String>>(7)?);
+        item["actions"] = json!(row.get::<_, i64>(8)?);
+        Ok(item)
+    })
+    .map_err(|_| INTERNAL)?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|_| INTERNAL)
 }
 
 #[cfg(test)]

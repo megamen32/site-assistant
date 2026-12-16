@@ -121,6 +121,7 @@ pub(super) async fn completion(
         }
         Ok(Json(json!({
             "model":project.model,
+            "micro_usd":(provider.input > 0 || provider.output > 0).then(|| charge(input,output,provider.input,provider.output)),
             "choices":[{"index":0,"message":msg,"finish_reason":choice["finish_reason"]}],
             "usage":usage
         })))

@@ -1,4 +1,5 @@
 import { record, type Control, type Settings, type Step, type Task } from './actions';
+import type { CallSummary } from './diagnostics';
 
 const invalid = 'Нет подтверждения от помощника. Проверьте страницу.';
 
@@ -71,8 +72,18 @@ export function connect(api: URL) {
 }
 
 export type Kind =
-  'click' | 'change' | 'start' | 'verified' | 'stop' | 'paused' | 'failed' | 'answer' | 'unknown';
+  | 'click'
+  | 'change'
+  | 'start'
+  | 'verified'
+  | 'stop'
+  | 'paused'
+  | 'failed'
+  | 'answer'
+  | 'unknown'
+  | 'inference';
 export type Metric = Readonly<{
+  call?: CallSummary;
   kind: Kind;
   author: 'human' | 'agent' | 'widget' | 'unknown';
   visit: string;
@@ -140,10 +151,17 @@ export function analytics(
     send(queue.splice(0, 40)).catch(() => {});
     if (queue.length) timer = window.setTimeout(flush, 250);
   }
-  function event(kind: Kind, author: Metric['author'], task?: string, el?: Element) {
+  function event(
+    kind: Kind,
+    author: Metric['author'],
+    task?: string,
+    el?: Element,
+    call?: CallSummary,
+  ) {
     if (!consent) return;
     session.set(':visit', visit);
     const item = {
+      call,
       kind,
       author,
       visit,
@@ -166,5 +184,11 @@ export function analytics(
     session.set(':consent', consent ? 'on' : 'off');
     if (!consent) queue.length = 0;
   });
-  return { event, flush };
+  return {
+    event,
+    flush,
+    get enabled() {
+      return consent;
+    },
+  };
 }

@@ -1,5 +1,39 @@
 import assert from 'node:assert/strict';
 import { actionFor, eventSource, outcome } from '../web/actions.ts';
+import { summarize } from '../web/diagnostics.ts';
+
+const sample = summarize(
+  {
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'private' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,private' } },
+        ],
+      },
+    ],
+    tools: [{ function: { name: 'inspect' } }],
+  },
+  {
+    choices: [
+      {
+        message: {
+          tool_calls: [
+            { function: { name: 'inspect', arguments: '{"steps":[{"id":7,"value":"private"}]}' } },
+          ],
+        },
+      },
+    ],
+  },
+  200,
+  'op',
+  35,
+);
+assert.equal(sample.call.images, 1);
+assert.deepEqual(sample.call.requested, ['inspect']);
+assert.match(sample.fields.arguments, /#7 \(string\)/);
+assert.doesNotMatch(JSON.stringify(sample), /private|base64/);
 
 const defaults = { mode: 'do', confirm: false, submit: false, initial: null, value: null };
 for (const [facts, expected] of [

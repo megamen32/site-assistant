@@ -9,6 +9,7 @@ import {
   type Step,
 } from './actions';
 import { analytics, connect, storage, type Kind } from './api';
+import { diagnostics } from './diagnostics';
 import {
   apply,
   connectPage,
@@ -46,10 +47,8 @@ async function install(script: HTMLScriptElement, project: string) {
   }
   const confirmClicks = config.confirm;
   const modelId = config.agent;
-  const agentUrl = new URL(
-    new URL(script.src).pathname === '/dev.js' ? '/dev-agent.js' : '/agent.js',
-    url,
-  );
+  const dev = new URL(script.src).pathname === '/dev.js';
+  const agentUrl = new URL(dev ? '/dev-agent.js' : '/agent.js', url);
   let chat: ReturnType<typeof import('./agent').conversation> | undefined;
   const page = connectPage(project);
   const limit = config.steps;
@@ -60,6 +59,7 @@ async function install(script: HTMLScriptElement, project: string) {
     api.events,
   );
   root.innerHTML = template;
+  const trace = diagnostics(root, script, dev);
   function get<T extends HTMLElement>(selector: string, ctor: new () => T): T {
     const el = root.querySelector(selector);
     if (!(el instanceof ctor)) throw Error(`Missing widget element ${selector}`);
@@ -77,10 +77,6 @@ async function install(script: HTMLScriptElement, project: string) {
   let active: Run | null = null;
   let guide: Guide | null = null;
   let issuing: Element | null = null;
-  let selection: WeakSet<Element> | undefined;
-  const resetSelection = () => {
-    selection = undefined;
-  };
 
   function say(text: string, who = 'assistant') {
     const line = document.createElement('div');
@@ -90,7 +86,6 @@ async function install(script: HTMLScriptElement, project: string) {
     feed.scrollTop = feed.scrollHeight;
   }
   function setOpen(on: boolean) {
-    if (!on) resetSelection();
     part('#panel').hidden = !on;
     launcher.hidden = on;
     (on ? goal : launcher).focus();
@@ -114,12 +109,12 @@ async function install(script: HTMLScriptElement, project: string) {
     question.hidden = true;
     busy(false);
     status(reason);
+    trace.add('Итог', { verification: reason });
     metrics.event(kind, 'widget', run.task);
     metrics.flush();
   }
   function human(e: Event) {
     if (e.composedPath().includes(mount) || !(e.target instanceof Element)) return;
-    if (e.isTrusted && !issuing) resetSelection();
     if (e.type === 'wheel') return;
     const el = e.target.closest(
       'button,input,select,textarea,summary,a,[role=button],[role=checkbox],[data-sa-id]',
@@ -235,6 +230,7 @@ async function install(script: HTMLScriptElement, project: string) {
     if (active || !initial.goal.trim()) return;
     const run = { task: initial.task, controller: new AbortController() };
     active = run;
+    trace.start();
     busy(true);
     part('#usage').textContent = '';
     say(initial.goal, 'user');
@@ -246,7 +242,7 @@ async function install(script: HTMLScriptElement, project: string) {
       while (task.done.length < limit) {
         status('Читаю страницу…');
         const address = location.href,
-          targets = observe(modelId ? 200 : 120, selection);
+          targets = observe(modelId ? 200 : 120);
         const groups = selectionGroups(targets);
         const scope = page.snapshot();
         const nodes = [...targets.values()].map((t) => t.node);
@@ -262,8 +258,6 @@ async function install(script: HTMLScriptElement, project: string) {
             task.mode === 'do' &&
             steps.every((s) => targets.get(s.id)?.group === first.group);
           if (batch && first) {
-            // Scrolling can load the next page. Keep follow-ups on the original list until the visitor moves on.
-            selection = new WeakSet([...targets.values()].map((t) => t.el));
             status('Жду подтверждения');
             const label =
               typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
@@ -282,6 +276,10 @@ async function install(script: HTMLScriptElement, project: string) {
             const current = step === steps[0] ? scope : page.snapshot();
             await perform(run, task, target, step, address, more, current, !!batch);
             assertRunning(run);
+            trace.add('Страница', {
+              execution: `#${step.id} ${role}`,
+              verification: navigates ? 'Нажатие, эффект неизвестен' : 'Состояние совпало',
+            });
             if (navigates) clicked = true;
             else edits.push({ target, step });
             task = { ...task, done: [...task.done, name] };
@@ -301,6 +299,7 @@ async function install(script: HTMLScriptElement, project: string) {
             controls: nodes,
             groups,
             execute,
+            observe: trace.observer(modelId, metrics, run.task),
           });
           assertRunning(run);
           part('#usage').textContent =
@@ -313,6 +312,11 @@ async function install(script: HTMLScriptElement, project: string) {
         } else {
           const plan = await api.plan(task, nodes, run.controller.signal);
           assertRunning(run);
+          trace.add('План', {
+            tokens: plan.tokens ?? undefined,
+            controls: nodes.length,
+            execution: `Шагов: ${plan.steps.length}`,
+          });
           part('#usage').textContent =
             plan.tokens !== null ? `${plan.tokens} токенов за запрос` : '';
           if (!plan.steps.length) {
@@ -344,7 +348,9 @@ async function install(script: HTMLScriptElement, project: string) {
       throw Error('Достигнут лимит шагов');
     } catch (e) {
       if (active === run) {
-        say(e instanceof Error ? e.message : 'Ошибка выполнения');
+        const message = e instanceof Error ? e.message : 'Ошибка выполнения';
+        trace.add('Остановка', { errors: message });
+        say(message);
         stop('Остановлено', 'failed');
       }
     }

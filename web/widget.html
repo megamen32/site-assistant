@@ -125,6 +125,34 @@
     font-size: 12px;
     color: #47656b;
   }
+  #diagnostics {
+    background: #f5f9f8;
+    border-bottom: 1px solid #e8edee;
+    font-size: 13px;
+    max-height: min(230px, 34dvh);
+    overflow: auto;
+    flex-shrink: 0;
+    padding: 8px 16px;
+    overflow-wrap: anywhere;
+  }
+  #diagnostics summary {
+    color: #155950;
+    padding: 3px 0;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #diagnostics details {
+    margin-left: 8px;
+  }
+  #diag-settings label {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 6px 4px 0;
+  }
+  #trace article {
+    border-top: 1px solid #d6e5e2;
+    padding: 6px 0;
+  }
   #stop {
     color: #a92c2c;
   }
@@ -141,6 +169,7 @@
     max-height: 40dvh;
   }
   .acting header,
+  .acting #diagnostics,
   .acting #feed,
   .acting textarea,
   .acting #mode,
@@ -157,6 +186,11 @@
     <strong></strong>
     <button id="close" aria-label="Свернуть">×</button>
   </header>
+  <details id="diagnostics" hidden>
+    <summary>Диагностика</summary>
+    <details id="diag-settings" hidden><summary>Настроить показатели</summary></details>
+    <div id="trace"></div>
+  </details>
   <div id="feed" role="log"></div>
   <div id="question" hidden>
     <p id="prompt"></p>

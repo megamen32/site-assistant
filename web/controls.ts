@@ -128,13 +128,11 @@ function target(selector: string, id: number): Target | null {
   return { node, el, selector, initial, group };
 }
 
-export function observe(limit = 120, selection?: WeakSet<Element>): ReadonlyMap<number, Target> {
+export function observe(limit = 120): ReadonlyMap<number, Target> {
   const result = new Map<number, Target>();
   for (const entry of driver.snapshot(document).nodes) {
     if (entry.disabled) continue;
     const item = target(entry.selector, result.size + 1);
-    if (selection && item && !selection.has(item.el) && (item.group || item.el.closest('article')))
-      continue;
     if (item) result.set(item.node.id, item);
     if (result.size === limit) break;
   }

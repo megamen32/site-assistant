@@ -31,7 +31,7 @@ export function describePage(controls: readonly Control[], groups: Groups) {
       return state === undefined ? [c.id, c.role, name] : [c.id, c.role, name, state];
     });
   const actions = groups.map(({ id, name, items }) => [id, name, items.map(itemLabel)]);
-  return `Controls [id,role,name,optional state]: ${JSON.stringify(ordinary)}. For a category or all visible items, call act with ONE group id and no value. For a specific item set value to its exact name. Do not mix groups. Group actions [id,action,items]: ${JSON.stringify(actions)}`;
+  return `Controls [id,role,name,optional state]: ${JSON.stringify(ordinary)}. Group actions [id,action,items]: ${JSON.stringify(actions)}. Use one group id with no value for an entire group, or its exact item name as value for one member. Do not mix groups.`;
 }
 
 export function expandSelection(groups: Groups, steps: Step[]) {
