@@ -13,6 +13,7 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [dev-dependencies]
+agentyk-core = "=0.1.1"
 agent-sdk = { version = "=0.18.0", default-features = false, features = ["openai", "anthropic", "tls-rustls"] }
 anyhow = "1"
 

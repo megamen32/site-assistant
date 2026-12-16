@@ -1,4 +1,5 @@
 use super::*;
+mod replay;
 use agent_sdk::{
     AgentConfig, AgentInput, CancellationToken, ExternalToolResult, InMemoryEventStore,
     RetryConfig, SimpleTool, ThreadId, ToolContext, ToolRegistry, ToolResult, ToolRuntime,
@@ -56,6 +57,20 @@ async fn measured_ollama() -> anyhow::Result<(String, tokio::sync::mpsc::Unbound
 #[tokio::test]
 #[ignore = "requires Chrome, npm ci and local Ollama qwen3.5:4b"]
 async fn browser_round_trip() -> anyhow::Result<()> {
+    browser_trial(":memory:").await
+}
+
+#[tokio::test]
+#[ignore = "requires Chrome, npm ci and local Ollama qwen3.5:4b"]
+async fn restart_after_chrome_change() -> anyhow::Result<()> {
+    let path = std::env::temp_dir().join(format!("site-assistant-{}.sqlite", std::process::id()));
+    std::fs::File::create_new(&path)?;
+    let result = browser_trial(path.to_str().unwrap()).await;
+    std::fs::remove_file(path)?;
+    result
+}
+
+async fn browser_trial(path: &str) -> anyhow::Result<()> {
     let mut browser = Command::new("node")
         .arg("tests/agent.mjs")
         .stdin(Stdio::piped())
@@ -82,7 +97,7 @@ async fn browser_round_trip() -> anyhow::Result<()> {
         input: 0,
         output: 0,
     };
-    let mut db = init(":memory:", "https://probe.invalid", &provider.model)?;
+    let mut db = init(path, "https://probe.invalid", &provider.model)?;
     let project = load(&db, "demo").unwrap();
     let mut tools = ToolRegistry::new();
     tools.register_simple(SetChecked);
@@ -142,6 +157,41 @@ async fn browser_round_trip() -> anyhow::Result<()> {
     assert_eq!(first_usage["prompt_tokens"], i);
     assert_eq!(first_usage["completion_tokens"], o);
     settle(&db, &first, i.into(), o.into(), true).unwrap();
+    if path != ":memory:" {
+        drop(continuation);
+        let execute = |args: Value| -> anyhow::Result<Value> {
+            assert_eq!(args, call.input);
+            writeln!(send, "{}", json!({"plan":plan, "input":i, "output":o}))?;
+            drop(send);
+            let receipt = serde_json::from_str(&receive()?)?;
+            assert!(browser.wait()?.success());
+            Ok(receipt)
+        };
+        let (receipt, summary) = replay::restart(&db, &call.input, execute)?;
+        let second = Bill {
+            op: "resume",
+            ..first
+        };
+        reserve_call(&mut db, &second, &project, 4096).unwrap();
+        let reply = reqwest::Client::new().post(format!("{}/chat/completions",provider.url))
+            .json(&json!({"model":provider.model,"stream":false,"max_tokens":summary.max_output_tokens,
+                "messages":[{"role":"system","content":summary.instruction},
+                            {"role":"user","content":json!({"request":q.goal,"observed":receipt}).to_string()}]}))
+            .send().await?.error_for_status()?.json::<Value>().await?;
+        let actual = receipts.try_recv()?;
+        assert_eq!(actual, reply["usage"]);
+        assert!(receipts.is_empty());
+        let input = actual["prompt_tokens"].as_i64().unwrap();
+        let output = actual["completion_tokens"].as_i64().unwrap();
+        assert!(input > 0 && output > 0);
+        settle(&db, &second, input, output, true).unwrap();
+        let usage = &report(&db, "demo").unwrap()["usage"][0];
+        assert_eq!(usage["pending"], 0);
+        assert_eq!(usage["input"], i as i64 + input);
+        assert_eq!(usage["output"], o as i64 + output);
+        println!("Bipa → Agentyk: Chrome {receipt}; 2 model calls, ledger {usage}");
+        return Ok(());
+    }
     let saved = serde_json::to_vec(&continuation)?;
     writeln!(send, "{}", json!({"plan":plan, "input":i, "output":o}))?;
     drop(send);
