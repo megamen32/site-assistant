@@ -25,7 +25,8 @@ const provider = await listen(async (req, res) => {
     if (goal === 'Лимит поставщика') return res.writeHead(429).end();
     const invalid = goal === 'Некорректный инструмент';
     const type = goal === 'Введи Казань';
-    const change = goal === 'Включи доставку' || invalid || type;
+    const batch = goal === 'Все рюкзаки в избранное';
+    const change = goal === 'Включи доставку' || invalid || type || batch;
     const message = change
       ? {
           role: 'assistant',
@@ -37,9 +38,9 @@ const provider = await listen(async (req, res) => {
               function: {
                 name: 'act',
                 arguments: JSON.stringify({
-                  steps: [
-                    type ? { id: 2, value: 'Казань' } : { id: invalid ? -1 : 3, value: true },
-                  ],
+                  steps: batch
+                    ? [{ id: 201 }]
+                    : [type ? { id: 2, value: 'Казань' } : { id: invalid ? -1 : 3, value: true }],
                 }),
               },
             },
@@ -360,10 +361,35 @@ try {
   await finished();
   assert.equal(await city.inputValue(), 'Казань');
   assert.doesNotMatch(calls.at(-1).messages[0].content, /Город/);
+  await p.evaluate(() => {
+    for (const [i, name] of ['Рюкзаки', 'Рюкзаки', 'Сумки', 'Рюкзаки'].entries()) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.saGroup = `В избранное: ${name}`;
+      b.textContent = name;
+      b.ariaPressed = String(i === 0);
+      b.onclick = () => (b.ariaPressed = String(b.ariaPressed !== 'true'));
+      document.body.append(b);
+    }
+  });
+  const states = () =>
+    p.locator('[data-sa-group]').evaluateAll((bs) => bs.map((b) => b.ariaPressed));
+  await ask('Все рюкзаки в избранное');
+  await p.locator('#send:enabled,#question:visible').first().waitFor();
+  assert.match(await p.innerText('#prompt'), /Рюкзаки.*2/);
+  assert.deepEqual(await states(), ['true', 'false', 'false', 'false']);
+  await p
+    .locator('[data-sa-group]')
+    .last()
+    .evaluate((b) => b.after(b.cloneNode(true)));
+  await p.click('#stop');
+  await ask('Все рюкзаки в избранное');
+  await p.click('#yes');
+  await finished();
+  assert.deepEqual(await states(), ['true', 'true', 'false', 'true', 'false']);
+  assert.equal(await p.innerText('#status'), 'Проверено');
   assert.deepEqual(errors, []);
-  console.log(
-    'PASS: new project, one cross-origin tag, second profile, privacy, three modes, stop, takeover, navigation, attribution, budget and disable',
-  );
+  console.log('PASS: installation, modes, privacy, budgets, channels and grouped actions');
 } finally {
   await browser?.close();
   service.kill();

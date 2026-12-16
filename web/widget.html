@@ -133,6 +133,19 @@
   }
   #prompt {
     margin: 0 0 6px;
+    max-height: 20dvh;
+    overflow: auto;
+  }
+  #panel.acting {
+    height: auto;
+    max-height: 40dvh;
+  }
+  .acting header,
+  .acting #feed,
+  .acting textarea,
+  .acting #mode,
+  .acting #send {
+    display: none;
   }
 </style>
 <button id="launcher" aria-label="Открыть помощника">
