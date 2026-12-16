@@ -1,6 +1,7 @@
 {
   "name": "site-assistant-acceptance",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && esbuild web/sdk.ts --bundle --format=iife --target=es2020 --loader:.html=text --outfile=\"${OUT_DIR:-target}/widget.js\"",

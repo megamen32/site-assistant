@@ -25,7 +25,6 @@ struct App {
     profiles: Arc<Vec<Provider>>,
     admin: Arc<String>,
     slots: Arc<tokio::sync::Semaphore>,
-    sdk: Arc<String>,
 }
 #[derive(Deserialize)]
 struct Provider {
@@ -338,20 +337,10 @@ async fn main() {
     .expect("database");
     let token = env::var("ADMIN_TOKEN").unwrap_or_default();
     assert!(token.is_empty() || token.len() >= 32);
-    let sdk = format!(
-        "(()=>{{'use strict';const globalThis={{}};\n{}\nconst driver=globalThis.BezBrowserWebMCP;\n{}\n{}\n}})();",
-        include_str!("../vendor/page.js"),
-        include_str!("../vendor/cursor.js").replace(
-            "export function cursorExpression",
-            "function cursorExpression"
-        ),
-        include_str!(concat!(env!("OUT_DIR"), "/widget.js"))
-    );
     let state = App {
         db: Arc::new(Mutex::new(db)),
         profiles: Arc::new(profiles),
         admin: Arc::new(token),
-        sdk: Arc::new(sdk),
         slots: Arc::new(tokio::sync::Semaphore::new(3)),
         http: reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
@@ -376,14 +365,14 @@ async fn main() {
         )
         .route(
             "/v1.js",
-            get(|State(a): State<App>| async move {
+            get(|| async {
                 (
                     [
                         (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
                         (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
                         (header::CACHE_CONTROL, "no-cache"),
                     ],
-                    a.sdk.as_ref().clone(),
+                    include_str!(concat!(env!("OUT_DIR"), "/v1.js")),
                 )
             }),
         )
