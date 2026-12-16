@@ -10,6 +10,7 @@ import {
 } from './actions';
 import { analytics, connect, storage, type Kind } from './api';
 import { diagnostics } from './diagnostics';
+import { messages } from './feed';
 import {
   apply,
   connectPage,
@@ -71,20 +72,16 @@ async function install(script: HTMLScriptElement, project: string) {
   const form = get('form', HTMLFormElement);
   const send = get('#send', HTMLButtonElement);
   const question = part('#question');
-  const feed = part('#feed');
+  const { say, answer: reply } = messages(
+    part('#feed'),
+    new URL(dev ? '/dev-markdown.js' : '/markdown.js', url),
+  );
   const yes = part('#yes');
   const launcher = part('#launcher');
   let active: Run | null = null;
   let guide: Guide | null = null;
   let issuing: Element | null = null;
 
-  function say(text: string, who = 'assistant') {
-    const line = document.createElement('div');
-    line.className = who;
-    line.textContent = text;
-    feed.append(line);
-    feed.scrollTop = feed.scrollHeight;
-  }
   function setOpen(on: boolean) {
     part('#panel').hidden = !on;
     launcher.hidden = on;
@@ -305,7 +302,7 @@ async function install(script: HTMLScriptElement, project: string) {
           part('#usage').textContent =
             answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
           if (!clicked && !edits.length) {
-            say(answer.text);
+            await reply(answer.text, run.controller.signal);
             stop('Ответ получен', 'answer');
             return;
           }
@@ -320,7 +317,7 @@ async function install(script: HTMLScriptElement, project: string) {
           part('#usage').textContent =
             plan.tokens !== null ? `${plan.tokens} токенов за запрос` : '';
           if (!plan.steps.length) {
-            say(plan.message);
+            await reply(plan.message, run.controller.signal);
             stop('Ответ получен', 'answer');
             return;
           }

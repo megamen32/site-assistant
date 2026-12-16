@@ -7,10 +7,17 @@ use axum::{
 
 const SDK: &str = include_str!(concat!(env!("OUT_DIR"), "/v1.js"));
 const AGENT: &str = include_str!(concat!(env!("OUT_DIR"), "/agent.js"));
+const MARKDOWN: &str = concat!(
+    "/*!\n",
+    include_str!("../node_modules/markdown-it/LICENSE"),
+    "\n*/\n",
+    include_str!(concat!(env!("OUT_DIR"), "/markdown.js"))
+);
 
 pub fn export_widget() {
     std::fs::write("v1.js", SDK).expect("export widget");
     std::fs::write("agent.js", AGENT).expect("export agent");
+    std::fs::write("markdown.js", MARKDOWN).expect("export markdown");
 }
 
 fn script(body: impl IntoResponse) -> impl IntoResponse {
@@ -42,8 +49,10 @@ pub fn routes() -> Router<super::App> {
         )
         .route("/v1.js", get(|| async { script(SDK) }))
         .route("/agent.js", get(|| async { script(AGENT) }))
+        .route("/markdown.js", get(|| async { script(MARKDOWN) }))
         .route("/dev.js", get(|| dev("v1.js")))
         .route("/dev-agent.js", get(|| dev("agent.js")))
+        .route("/dev-markdown.js", get(|| dev("markdown.js")))
         .route(
             "/",
             get(|| async { Html(include_str!("../web/index.html")) }),

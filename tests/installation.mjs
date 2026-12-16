@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
 import { checkLanding } from './landing.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
+import { checkMarkdown, markdownAnswer } from './markdown.mjs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,7 +55,7 @@ const provider = await listen(async (req, res) => {
               ? ''
               : goal === 'А теперь?'
                 ? 'Уточните, какие варианты выбрать?'
-                : 'local/test',
+                : markdownAnswer(goal),
           reasoning: 'internal-only',
         };
     res.setHeader('content-type', 'application/json');
@@ -305,7 +306,8 @@ try {
   snippet = `<script src="${base}/widget.js" data-project="shop" data-dev-project="shop-dev"></script>`;
   const production = await fetch(base + '/v1.js').then((r) => r.text());
   await writeFile(join(dev, 'v1.js'), production + '\nwindow.devLoaded=true;');
-  await writeFile(join(dev, 'agent.js'), await fetch(base + '/agent.js').then((r) => r.text()));
+  for (const name of ['agent.js', 'markdown.js'])
+    await writeFile(join(dev, name), await fetch(base + '/' + name).then((r) => r.text()));
   const posted = [];
   p.on('request', (req) => {
     if (req.method() === 'POST') posted.push(req);
@@ -376,6 +378,7 @@ try {
     '<script data-settings="false" data-settings-time="true" data-diag-time="true" data-diag-images="false" data-analytics="off" ',
   );
   await checkFlags({ p, ask, finished, owner, token, site, report, posted });
+  await checkMarkdown({ p, ask, finished, site });
   assert.deepEqual(errors, []);
   console.log('PASS: installation, modes, privacy, budgets, channels and grouped actions');
 } finally {

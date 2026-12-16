@@ -4,7 +4,7 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && esbuild widget=web/sdk.ts loader=web/loader.ts landing=web/landing.ts trial=web/trial.ts --bundle --format=iife --target=es2020 --loader:.html=text --outdir=\"${OUT_DIR:-target}\" && esbuild web/agent.ts --bundle --format=esm --minify --target=es2022 --outfile=\"${OUT_DIR:-target}/agent.js\"",
+    "build": "tsc --noEmit && esbuild widget=web/sdk.ts loader=web/loader.ts landing=web/landing.ts trial=web/trial.ts --bundle --format=iife --target=es2020 --loader:.html=text --outdir=\"${OUT_DIR:-target}\" && esbuild web/agent.ts web/markdown.ts --bundle --format=esm --minify --target=es2022 --outdir=\"${OUT_DIR:-target}\"",
     "test": "node tests/browser.mjs",
     "check": "prettier --check web tests && bash tools/check-size.sh && node tests/actions.mjs && node tests/installation.mjs"
   },
@@ -21,6 +21,7 @@
     "@bezrabotnyi/byok": "https://codeload.github.com/megamen32/byok/tar.gz/refs/tags/v1.9.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "ai": "7.1.8",
+    "markdown-it": "15.1.0",
     "zod": "4.6.7"
   }
 }
