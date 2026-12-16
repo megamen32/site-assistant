@@ -4,7 +4,7 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && esbuild widget=web/sdk.ts loader=web/loader.ts landing=web/landing.ts trial=web/trial.ts --bundle --format=iife --target=es2020 --loader:.html=text --outdir=\"${OUT_DIR:-target}\" && esbuild web/agent.ts --bundle --format=esm --minify --target=es2022 --outfile=\"${OUT_DIR:-target}/agent.js\"",
+    "build": "tsc --noEmit && esbuild widget=web/sdk.ts loader=web/loader.ts landing=web/landing.ts landing2=web/landing2.ts trial=web/trial.ts --bundle --format=iife --target=es2020 --loader:.html=text --outdir=\"${OUT_DIR:-target}\" && esbuild web/agent.ts --bundle --format=esm --minify --target=es2022 --outfile=\"${OUT_DIR:-target}/agent.js\"",
     "test": "node tests/browser.mjs",
     "check": "prettier --check web tests && bash tools/check-size.sh && node tests/actions.mjs && node tests/installation.mjs"
   },
