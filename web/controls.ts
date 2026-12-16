@@ -1,15 +1,17 @@
 import type { Control, Role, Value } from './actions';
+import type { Command, Outcome, Scope } from '../vendor/contract';
 
-// The pinned BezBrowser artifacts run in the same private script scope.
+type Page = { snapshot(): Scope; execute(command: Command): Promise<Outcome> };
+
+// The pinned Embedded bundle runs in the widget's private script scope.
 declare const driver: {
   snapshot(doc: Document): { nodes: readonly { selector: string; disabled: boolean }[] };
-  localAction(
-    doc: Document,
-    op: 'click' | 'type',
-    args: { selector: string; text: Value; clear: boolean; submit: false },
-  ): Promise<void>;
+  connect(options: { version: 1; document: Document; sessionId: string; tabId: number }): Page;
+  paintCursor(action: 'move', x: number, y: number): boolean;
 };
-declare function paintCursor(action: 'move' | 'click' | 'type', x: number, y: number): boolean;
+
+export const connectPage = (project: string) =>
+  driver.connect({ version: 1, document, sessionId: `site-assistant:${project}`, tabId: 1 });
 
 export type Target = Readonly<{ node: Control; el: HTMLElement; selector: string; initial: Value }>;
 
@@ -154,28 +156,41 @@ export function recheck(t: Target, address: string) {
     throw Error('Переход за пределы этой вкладки доступен вручную.');
 }
 
-export function point(el: HTMLElement, action: 'move' | 'click' | 'type') {
-  if (action === 'move') el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+export function point(el: HTMLElement) {
+  el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   const box = el.getBoundingClientRect();
   const x = (Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2;
   const y = (Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2;
-  paintCursor(action, x, y);
+  driver.paintCursor('move', x, y);
 }
 
-export async function apply({ el, node, selector }: Target, value: Value, click: boolean) {
-  point(el, click ? 'click' : 'type');
-  if (node.role === 'select' && el instanceof HTMLSelectElement) {
-    const choices = [...el.options].filter((o) => !o.matches(':disabled') && o.label === value);
-    const choice = choices[0];
-    if (!choice || choices.length !== 1) throw Error('Вариант не найден однозначно.');
-    el.selectedIndex = choice.index;
-    for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
-    return;
-  }
-  await driver.localAction(document, click ? 'click' : 'type', {
-    selector,
-    text: value,
-    clear: true,
-    submit: false,
+function optionValue(el: HTMLSelectElement, label: string) {
+  const enabled = [...el.options].filter((o) => !o.matches(':disabled'));
+  const choices = enabled.filter((o) => o.label === label);
+  const choice = choices[0];
+  if (
+    !choice ||
+    choices.length !== 1 ||
+    enabled.some((o) => o !== choice && o.value === choice.value)
+  )
+    throw Error('Вариант не найден однозначно.');
+  return choice.value;
+}
+
+export function apply(
+  page: Page,
+  { tabId, documentId, revision }: Scope,
+  operationId: string,
+  { el, selector }: Target,
+  value: Value,
+) {
+  const scope = { tabId, documentId, revision, operationId };
+  if (typeof value !== 'string')
+    return page.execute({ ...scope, name: 'browser_click', args: { selector } });
+  const text = el instanceof HTMLSelectElement ? optionValue(el, value) : value;
+  return page.execute({
+    ...scope,
+    name: 'browser_type',
+    args: { selector, text, clear: true, submit: false },
   });
 }

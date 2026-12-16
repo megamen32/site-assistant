@@ -14,10 +14,15 @@ try {
   await p.locator('#criterion').click();
   await p.locator('#launcher').waitFor();
   await p.locator('#sample').click();
-  const recorded = p.waitForResponse(
-    (r) => r.url().endsWith('/events') && r.request().postData()?.includes('"verified"'),
-    { timeout: 115000 },
-  );
+  const recorded = p
+    .waitForResponse(
+      (r) => r.url().endsWith('/events') && r.request().postData()?.includes('"verified"'),
+      { timeout: 115000 },
+    )
+    .then(
+      (r) => r.ok(),
+      () => false,
+    );
   const started = Date.now();
   await p.getByRole('button', { name: 'Отправить' }).click();
   await p.locator('#send:enabled, #question:visible').first().waitFor({ timeout: 115000 });
@@ -30,7 +35,7 @@ try {
   assert.equal(await p.locator('#level').inputValue(), 'Средняя');
   assert.ok(await p.locator('#criterion').isChecked());
   assert.equal(await p.locator('#receipt').textContent(), '');
-  assert.ok((await recorded).ok());
+  assert.ok(await recorded, 'verified event was not accepted');
   assert.ok(
     await p.evaluate(() => {
       const cursor = document[Symbol.for('bezbrowser.actionCursor')];

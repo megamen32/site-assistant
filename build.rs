@@ -1,7 +1,13 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {
-    for path in ["web", "package.json", "package-lock.json", "tsconfig.json"] {
+    for path in [
+        "web",
+        "vendor",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+    ] {
         println!("cargo:rerun-if-changed={path}");
     }
     let status = Command::new("npm")
@@ -14,13 +20,9 @@ fn main() {
         "/*! Site Assistant: https://polyformproject.org/licenses/noncommercial/1.0.0\n\
          BezBrowser components:\n{}\n*/\n\
          (()=>{{'use strict';const globalThis={{}};\n{}\n\
-         const driver=globalThis.BezBrowserWebMCP;\n{}\n{}\n}})();",
+         const driver=globalThis.BezBrowserWebMCP;\n{}\n}})();",
         include_str!("vendor/LICENSE"),
-        include_str!("vendor/page.js"),
-        include_str!("vendor/cursor.js").replace(
-            "export function cursorExpression",
-            "function cursorExpression"
-        ),
+        include_str!("vendor/bezbrowser.js"),
         fs::read_to_string(out.join("widget.js")).unwrap()
     );
     fs::write(out.join("v1.js"), sdk).unwrap();

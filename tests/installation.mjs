@@ -119,6 +119,18 @@ try {
     await p.click('#send');
   };
   const finished = () => p.waitForSelector('#send:enabled');
+  await check.evaluate((el) => {
+    const cover = document.createElement('div');
+    const box = el.getBoundingClientRect();
+    cover.id = 'overlay';
+    cover.style.cssText = `position:fixed;left:${box.left}px;top:${box.top}px;width:32px;height:32px;z-index:10;background:white`;
+    document.body.append(cover);
+  });
+  await ask('flag');
+  await finished();
+  assert.equal(await check.isChecked(), false, 'must not click through an overlay');
+  assert.equal(await p.innerText('#status'), 'Остановлено');
+  await p.locator('#overlay').evaluate((el) => el.remove());
   await ask('flag');
   await finished();
   assert.ok(await check.isChecked());

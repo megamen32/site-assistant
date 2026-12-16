@@ -3,10 +3,13 @@ set -euo pipefail
 # Bundle immutable upstream artifacts, never edit the copies here.
 cd "$(dirname "$0")/.."
 mkdir -p vendor
-git -C "${DOMBROWSER:-../dombrowser}" show d445e2b382d964d0fa64be3c456a5edcdb69416b:engine/vendor/bezbrowser-webmcp.js >vendor/page.js
-git -C "${BEZBROWSER:-../bezbrowser}" show 552e8bc:extension/cursor.js >vendor/cursor.js
-git -C "${BEZBROWSER:-../bezbrowser}" show 552e8bc:LICENSE >vendor/LICENSE
+rev=2a0bbde0b7591c42e098d034944ea1eaa956877e
+copy() { git -C "${BEZBROWSER:-../bezbrowser}" show "$rev:$1" >"vendor/${1##*/}"; }
+copy packages/browser-core/v1/bezbrowser.js
+copy packages/browser-core/src/contract.d.ts
+copy LICENSE
 sha256sum --check <<'SUM'
-bc6f44add49295cc4e94a1c64b892bf05f65a14c0336b144b3cc55b318290df5  vendor/page.js
-3c941bf45fa832aa9e9bfcebe370eb96b9c7f773285b1632c447f87ec64bd11f  vendor/cursor.js
+8146b6c303923ac9f5e4f00793bc1373665f8515c6d4ab305ed99b712bfe884a  vendor/bezbrowser.js
+55ea078adab4ea2d500a6b87755fa50ebf52e6a82b70fd2704c80f6550bad14c  vendor/contract.d.ts
+b56cef35b71292a42d0250745b4e8e0e3f862f76a8c426af6ab25fa377063d24  vendor/LICENSE
 SUM

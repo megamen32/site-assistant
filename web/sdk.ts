@@ -9,7 +9,17 @@ import {
   type Step,
 } from './actions';
 import { analytics, connect, storage, type Kind } from './api';
-import { apply, matches, observe, point, privateControl, recheck, type Target } from './controls';
+import {
+  apply,
+  connectPage,
+  matches,
+  observe,
+  point,
+  privateControl,
+  recheck,
+  type Target,
+} from './controls';
+import type { Scope } from '../vendor/contract';
 import template from './widget.html';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -34,6 +44,7 @@ async function install(script: HTMLScriptElement, project: string) {
     return;
   }
   const confirmClicks = config.confirm;
+  const page = connectPage(project);
   const limit = config.steps;
   const metrics = analytics(
     mount,
@@ -145,6 +156,7 @@ async function install(script: HTMLScriptElement, project: string) {
     step: Step,
     address: string,
     more: boolean,
+    scope: Scope,
   ) {
     const { el, node, initial } = t;
     const { value } = step;
@@ -167,7 +179,7 @@ async function install(script: HTMLScriptElement, project: string) {
       throw Error('Для смены варианта выберите другой ответ.');
     const navigates = node.role === 'link' || node.role === 'button';
     const click = navigates || node.role === 'check';
-    point(el, 'move');
+    point(el);
     status(node.name);
     if (decision === 'guide') return waitHuman(run, t, step, true);
     if (decision === 'confirm') await waitHuman(run, t, step, false);
@@ -181,7 +193,13 @@ async function install(script: HTMLScriptElement, project: string) {
       );
     issuing = el;
     try {
-      await apply(t, value, click);
+      const result = await apply(page, scope, `${task.task}:${task.done.length}`, t, value);
+      if (result.replayed || result.status === 'unknown') {
+        say('Проверьте результат на сайте. Повторять действие не буду.');
+        return stop('Требуется проверка', 'unknown');
+      }
+      if (result.status !== 'verified' && result.status !== 'applied')
+        throw Error('Элемент изменился или недоступен. Проверьте страницу.');
       metrics.event(click ? 'click' : 'change', 'agent', run.task, el);
     } finally {
       issuing = null;
@@ -208,6 +226,7 @@ async function install(script: HTMLScriptElement, project: string) {
         status('Читаю страницу…');
         const address = location.href,
           targets = observe();
+        const scope = page.snapshot();
         const nodes = [...targets.values()].map((t) => t.node);
         const plan = await api.plan(task, nodes, run.controller.signal);
         assertRunning(run);
@@ -228,7 +247,8 @@ async function install(script: HTMLScriptElement, project: string) {
           const navigates = role === 'link' || role === 'button';
           if (navigates && task.done.includes(name))
             throw Error('Повторное нажатие отменено. Проверьте результат.');
-          await perform(run, task, target, step, address, plan.more);
+          const current = step === plan.steps[0] ? scope : page.snapshot();
+          await perform(run, task, target, step, address, plan.more, current);
           assertRunning(run);
           if (navigates) clicked = true;
           else edits.push({ target, step });
