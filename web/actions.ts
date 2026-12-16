@@ -11,6 +11,7 @@ export type Control = Readonly<{
 export type Step = Readonly<{ id: number; value: Value }>;
 export type Task = Readonly<{ goal: string; mode: Mode; task: string; done: readonly string[] }>;
 export type Settings = Readonly<{
+  agent?: string;
   name: string;
   analytics: boolean;
   steps: number;

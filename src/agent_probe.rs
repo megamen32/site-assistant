@@ -91,6 +91,7 @@ async fn browser_trial(path: &str) -> anyhow::Result<()> {
     let q: Ask = serde_json::from_str(&receive()?)?;
     let (url, mut receipts) = measured_ollama().await?;
     let provider = Provider {
+        agent_output: None,
         model: "qwen3.5:4b".into(),
         url,
         key_env: String::new(),

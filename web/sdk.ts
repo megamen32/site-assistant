@@ -44,6 +44,12 @@ async function install(script: HTMLScriptElement, project: string) {
     return;
   }
   const confirmClicks = config.confirm;
+  const modelId = config.agent;
+  const agentUrl = new URL(
+    new URL(script.src).pathname === '/dev.js' ? '/dev-agent.js' : '/agent.js',
+    url,
+  );
+  let chat: ReturnType<typeof import('./agent').conversation> | undefined;
   const page = connectPage(project);
   const limit = config.steps;
   const metrics = analytics(
@@ -193,7 +199,9 @@ async function install(script: HTMLScriptElement, project: string) {
       );
     issuing = el;
     try {
-      const result = await apply(page, scope, `${task.task}:${task.done.length}`, t, value);
+      // Other catalog entries can change while the model runs. The exact field was rechecked above.
+      const current = node.role === 'text' ? page.snapshot() : scope;
+      const result = await apply(page, current, `${task.task}:${task.done.length}`, t, value);
       if (result.replayed || result.status === 'unknown') {
         say('Проверьте результат на сайте. Повторять действие не буду.');
         return stop('Требуется проверка', 'unknown');
@@ -217,10 +225,12 @@ async function install(script: HTMLScriptElement, project: string) {
     const run = { task: initial.task, controller: new AbortController() };
     active = run;
     busy(true);
+    part('#usage').textContent = '';
     say(initial.goal, 'user');
     if (!initial.done.length) metrics.event('start', 'widget', run.task);
     let task = initial;
     const edits: { target: Target; step: Step }[] = [];
+    let clicked = false;
     try {
       while (task.done.length < limit) {
         status('Читаю страницу…');
@@ -228,35 +238,72 @@ async function install(script: HTMLScriptElement, project: string) {
           targets = observe();
         const scope = page.snapshot();
         const nodes = [...targets.values()].map((t) => t.node);
-        const plan = await api.plan(task, nodes, run.controller.signal);
-        assertRunning(run);
-        part('#usage').textContent = plan.tokens !== null ? `${plan.tokens} токенов за запрос` : '';
-        if (!plan.steps.length) {
-          say(plan.message);
-          stop('Ответ получен', 'answer');
-          return;
-        }
-        if (task.mode === 'explain' || task.done.length + plan.steps.length > limit)
-          throw Error('Недопустимый план действий');
-        let clicked = false;
-        for (const step of plan.steps) {
+        const execute = async (steps: Step[], more = false) => {
+          if (task.mode === 'explain' || task.done.length + steps.length > limit)
+            throw Error('Недопустимый план действий');
+          if (
+            new Set(steps.map((s) => s.id)).size !== steps.length ||
+            steps.some(({ id, value }, i) => {
+              const node = targets.get(id)?.node;
+              if (!node) return true;
+              if (node.role === 'text') return typeof value !== 'string';
+              if (node.role === 'check') return typeof value !== 'boolean';
+              if (node.role === 'select')
+                return typeof value !== 'string' || !node.options?.includes(value);
+              return value !== null || i !== steps.length - 1;
+            })
+          )
+            throw Error('Действие не подходит для выбранного поля.');
+          for (const step of steps) {
+            assertRunning(run);
+            const target = targets.get(step.id);
+            if (!target) throw Error('Цель больше не доступна.');
+            const { role, name } = target.node;
+            const navigates = role === 'link' || role === 'button';
+            if (navigates && task.done.includes(name))
+              throw Error('Повторное нажатие отменено. Проверьте результат.');
+            const current = step === steps[0] ? scope : page.snapshot();
+            await perform(run, task, target, step, address, more, current);
+            assertRunning(run);
+            if (navigates) clicked = true;
+            else edits.push({ target, step });
+            task = { ...task, done: [...task.done, name] };
+            say(`${navigates ? 'Нажатие' : '✓'} ${name}`, 'step');
+          }
+          session.remove(':resume');
+          return clicked ? 'Click sent; outcome unknown.' : 'Field values checked.';
+        };
+        if (modelId) {
+          const agent: typeof import('./agent') = await import(agentUrl.href);
           assertRunning(run);
-          const target = targets.get(step.id);
-          if (!target) throw Error('Цель больше не доступна.');
-          const { role, name } = target.node;
-          const navigates = role === 'link' || role === 'button';
-          if (navigates && task.done.includes(name))
-            throw Error('Повторное нажатие отменено. Проверьте результат.');
-          const current = step === plan.steps[0] ? scope : page.snapshot();
-          await perform(run, task, target, step, address, plan.more, current);
+          chat ??= agent.conversation(url, modelId, limit);
+          const answer = await chat({
+            task,
+            signal: run.controller.signal,
+            controls: nodes,
+            execute,
+          });
           assertRunning(run);
-          if (navigates) clicked = true;
-          else edits.push({ target, step });
-          task = { ...task, done: [...task.done, name] };
-          say(`${navigates ? 'Нажатие' : '✓'} ${name}`, 'step');
+          part('#usage').textContent =
+            answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
+          if (!clicked && !edits.length) {
+            say(answer.text);
+            stop('Ответ получен', 'answer');
+            return;
+          }
+        } else {
+          const plan = await api.plan(task, nodes, run.controller.signal);
+          assertRunning(run);
+          part('#usage').textContent =
+            plan.tokens !== null ? `${plan.tokens} токенов за запрос` : '';
+          if (!plan.steps.length) {
+            say(plan.message);
+            stop('Ответ получен', 'answer');
+            return;
+          }
+          await execute(plan.steps, plan.more);
+          if (plan.more) continue;
         }
-        session.remove(':resume');
-        if (plan.more) continue;
         const result = outcome({
           clicked,
           checks: edits.map(({ target, step }) => matches(target, step.value)),

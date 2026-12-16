@@ -44,7 +44,7 @@ async function runProbe(baseURL: string) {
     const first = { role: 'user' as const, content: 'Включи доставку.' };
     const action = await agent.generate({ messages: [first] });
     const question = await agent.generate({
-      messages: [first, ...action.response.messages, { role: 'user', content: 'ты какая модель?' }],
+      messages: [first, ...action.responseMessages, { role: 'user', content: 'ты какая модель?' }],
     });
     return [action.text, question.text];
   } finally {

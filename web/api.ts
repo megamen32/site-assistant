@@ -15,7 +15,13 @@ function parseSettings(data: unknown): Settings {
     typeof confirm !== 'boolean'
   )
     throw Error(invalid);
-  return { name, analytics, steps, confirm };
+  return {
+    name,
+    analytics,
+    steps,
+    confirm,
+    agent: typeof data.agent === 'string' ? data.agent : undefined,
+  };
 }
 
 function parseStep(raw: unknown): Step {

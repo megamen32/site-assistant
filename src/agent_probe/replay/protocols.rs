@@ -113,6 +113,7 @@ async fn invoke(db: &mut Connection, bill: &Bill<'_>, mut body: Value) -> anyhow
 
 async fn trial(path: &str) -> anyhow::Result<(i64, i64)> {
     let provider = Provider {
+        agent_output: None,
         model: "qwen3.5:4b".into(),
         url: format!("http://127.0.0.1:11434/v1/{path}"),
         key_env: String::new(),

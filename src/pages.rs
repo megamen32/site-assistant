@@ -1,7 +1,49 @@
-use axum::{Router, http::header, response::Html, routing::get};
+use axum::{
+    Router,
+    http::{StatusCode, header},
+    response::{Html, IntoResponse},
+    routing::get,
+};
+
+const SDK: &str = include_str!(concat!(env!("OUT_DIR"), "/v1.js"));
+const AGENT: &str = include_str!(concat!(env!("OUT_DIR"), "/agent.js"));
+
+pub fn export_widget() {
+    std::fs::write("v1.js", SDK).expect("export widget");
+    std::fs::write("agent.js", AGENT).expect("export agent");
+}
+
+fn script(body: impl IntoResponse) -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        body,
+    )
+}
+
+async fn dev(file: &'static str) -> impl IntoResponse {
+    let dir = std::env::var("DEV_DIR").unwrap_or_else(|_| "dev".to_owned());
+    tokio::task::spawn_blocking(move || std::fs::read(std::path::Path::new(&dir).join(file)))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .map(script)
+        .ok_or(StatusCode::NOT_FOUND)
+}
 
 pub fn routes() -> Router<super::App> {
     Router::new()
+        .route(
+            "/widget.js",
+            get(|| async { script(include_str!(concat!(env!("OUT_DIR"), "/loader.js"))) }),
+        )
+        .route("/v1.js", get(|| async { script(SDK) }))
+        .route("/agent.js", get(|| async { script(AGENT) }))
+        .route("/dev.js", get(|| dev("v1.js")))
+        .route("/dev-agent.js", get(|| dev("agent.js")))
         .route(
             "/",
             get(|| async { Html(include_str!("../web/index.html")) }),

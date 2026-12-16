@@ -271,7 +271,8 @@
         $('#key').value = '';
         $('#login').hidden = true;
         $('main').hidden = false;
-        for (const id of Object.keys(projects)) project.add(new Option(projects[id].origin, id));
+        for (const id of Object.keys(projects))
+          project.add(new Option(`${projects[id].origin} · ${id}`, id));
         for (const m of d.models) $('#models').add(new Option(m.model, m.model));
         await select();
       });
@@ -301,7 +302,7 @@
         );
         await api('/' + id, p);
         projects[id] = p;
-        project.selectedOptions[0].textContent = p.origin;
+        project.selectedOptions[0].textContent = `${p.origin} · ${id}`;
         await select();
         $('#notice').textContent = 'Сохранено';
       });

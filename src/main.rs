@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod agent_probe;
+mod gateway;
 mod pages;
 mod policy;
 mod store;
@@ -8,7 +9,7 @@ mod umami_probe;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -33,6 +34,7 @@ struct App {
 }
 #[derive(Deserialize)]
 struct Provider {
+    agent_output: Option<u32>,
     model: String,
     url: String,
     #[serde(default)]
@@ -140,8 +142,13 @@ async fn stats(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> Js
 }
 async fn config(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> Js {
     let p = a.project(&h, &id)?;
+    let agent = a
+        .profiles
+        .iter()
+        .find(|m| m.model == p.model && m.agent_output.is_some())
+        .map(|m| &m.model);
     Ok(Json(
-        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm}),
+        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent}),
     ))
 }
 async fn events(
@@ -324,6 +331,9 @@ async fn public_headers(req: axum::extract::Request, next: axum::middleware::Nex
 
 #[tokio::main]
 async fn main() {
+    if env::args().nth(1).as_deref() == Some("--export-widget") {
+        return pages::export_widget();
+    }
     let bind = env::var("LISTEN").unwrap_or("127.0.0.1:37878".into());
     let origin = env::var("SITE_ORIGIN").unwrap_or_else(|_| format!("http://{bind}"));
     let profiles:Vec<Provider>=serde_json::from_str(&env::var("PROVIDERS").unwrap_or_else(|_|r#"[{"model":"qwen3.5:4b","url":"http://127.0.0.1:11434/v1/chat/completions"},{"model":"qwen3.5:2b","url":"http://127.0.0.1:11434/v1/chat/completions"}]"#.into())).expect("PROVIDERS must be a JSON array");
@@ -357,23 +367,11 @@ async fn main() {
         .route("/v1/{id}/config", post(config))
         .route("/v1/{id}/events", post(events))
         .route("/v1/{id}/plan", post(plan))
+        .route("/v1/{id}/chat/completions", post(gateway::completion))
         .layer(axum::middleware::from_fn(public_headers));
     let router = Router::new()
         .merge(public)
         .merge(pages::routes())
-        .route(
-            "/v1.js",
-            get(|| async {
-                (
-                    [
-                        (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
-                        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
-                        (header::CACHE_CONTROL, "no-cache"),
-                    ],
-                    include_str!(concat!(env!("OUT_DIR"), "/v1.js")),
-                )
-            }),
-        )
         .route("/admin/projects", get(admin))
         .route("/admin/projects/{id}", post(save).get(stats))
         .route("/health", get(|| async { "ready" }))
