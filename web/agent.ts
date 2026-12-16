@@ -40,8 +40,14 @@ export function conversation(base: URL, modelId: string, limit: number) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...request, task: task.task, operation }),
         }).catch((e) => {
-          if (!signal.aborted) observe?.(request, {}, 0, operation, elapsed(), pageDescription);
-          throw e;
+          if (signal.aborted) throw e;
+          observe?.(request, {}, 0, operation, elapsed(), pageDescription);
+          failure = Error(
+            invoked
+              ? 'Связь прервалась после действия. Проверьте результат на странице.'
+              : 'Нет связи с моделью. Попробуйте позже.',
+          );
+          throw failure;
         });
         if (observe) {
           const reply = response.ok
@@ -129,16 +135,15 @@ export function conversation(base: URL, modelId: string, limit: number) {
         maxRetries: 0,
         stopWhen: [
           stepCountIs(limit),
-          ({ steps }) => {
-            if (steps.some((step) => step.toolCalls.length) && !invoked)
-              failure = Error('Модель выбрала недопустимое действие. Уточните запрос.');
-            return !!failure;
-          },
+          // Give the SDK one chance to return a validation error before any page action.
+          ({ steps }) => !!failure || (!invoked && (!canAct || steps.length >= 2)),
         ],
         prepareStep: () => (invoked ? { activeTools: [], instructions } : {}),
       });
       const result = await agent.generate({ messages: [...history, user], abortSignal: signal });
       signal.throwIfAborted();
+      if (!invoked && result.toolCalls.length)
+        failure ??= Error('Модель выбрала недопустимое действие. Уточните запрос.');
       if (failure) throw failure;
       if (!invoked && !result.text.trim())
         throw Error('Модель вернула пустой ответ. Уточните вопрос.');

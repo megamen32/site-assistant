@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
+import { checkCorrection, checkDisconnect, checkMobileAction, requestedSteps } from './turns.mjs';
 import { checkLanding } from './landing.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
 import { checkMarkdown, markdownAnswer } from './markdown.mjs';
@@ -25,11 +26,8 @@ const provider = await listen(async (req, res) => {
     calls.push({ messages, tools, auth: req.headers.authorization });
     const goal = messages.at(-1).content;
     if (goal === 'Лимит поставщика') return res.writeHead(429).end();
-    const invalid = goal === 'Некорректный инструмент';
-    const type = goal === 'Введи Казань';
-    const batch = goal === 'Выбери все доступные варианты';
-    const change = goal === 'Включи доставку' || invalid || type || batch;
-    const message = change
+    const steps = requestedSteps(messages);
+    const message = steps
       ? {
           role: 'assistant',
           content: null,
@@ -39,11 +37,7 @@ const provider = await listen(async (req, res) => {
               type: 'function',
               function: {
                 name: 'act',
-                arguments: JSON.stringify({
-                  steps: batch
-                    ? [{ id: 201 }]
-                    : [type ? { id: 2, value: 'Казань' } : { id: invalid ? -1 : 3, value: true }],
-                }),
+                arguments: JSON.stringify({ steps }),
               },
             },
           ],
@@ -62,7 +56,7 @@ const provider = await listen(async (req, res) => {
     res.end(
       JSON.stringify({
         model,
-        choices: [{ index: 0, message, finish_reason: change ? 'tool_calls' : 'stop' }],
+        choices: [{ index: 0, message, finish_reason: steps ? 'tool_calls' : 'stop' }],
         usage: { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 },
       }),
     );
@@ -349,7 +343,7 @@ try {
   await ask('Некорректный инструмент');
   await finished();
   assert.equal(await p.innerText('#status'), 'Остановлено');
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   assert.match(await p.locator('#diagnostics').textContent(), /429/);
   assert.deepEqual((await report('shop')).usage, []);
   await p.goto(site.origin);
@@ -379,6 +373,10 @@ try {
   );
   await checkFlags({ p, ask, finished, owner, token, site, report, posted });
   await checkMarkdown({ p, ask, finished, site });
+  await checkMobileAction({ p, ask, finished, site });
+  await checkCorrection({ p, ask, site, calls });
+  await checkDisconnect({ p, ask, finished, site, calls });
+  assert.equal(writes, 0);
   assert.deepEqual(errors, []);
   console.log('PASS: installation, modes, privacy, budgets, channels and grouped actions');
 } finally {

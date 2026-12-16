@@ -91,7 +91,7 @@ async function install(script: HTMLScriptElement, project: string) {
     part('#status').textContent = text;
   }
   function busy(running: boolean) {
-    if (!running) part('#panel').classList.remove('acting');
+    if (!running) part('#panel').classList.remove('acting', 'above');
     send.disabled = running;
     mode.disabled = running;
     part('#stop').hidden = !running;
@@ -187,8 +187,10 @@ async function install(script: HTMLScriptElement, project: string) {
       throw Error('Для смены варианта выберите другой ответ.');
     const navigates = node.role === 'link' || node.role === 'button';
     const click = navigates || node.role === 'check';
-    part('#panel').classList.toggle('acting', !!t.group);
-    point(el);
+    const panel = part('#panel');
+    const { x, y } = point(el);
+    if (t.group || document.elementFromPoint(x, y) === mount) panel.classList.add('acting');
+    panel.classList.toggle('above', y > innerHeight / 2);
     status(node.name);
     if (decision === 'guide') return waitHuman(run, t, step, true);
     if (decision === 'confirm' || (t.group && !confirmed)) await waitHuman(run, t, step, false);

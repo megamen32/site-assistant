@@ -172,6 +172,7 @@ export function point(el: HTMLElement) {
   const x = (Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2;
   const y = (Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2;
   driver.paintCursor('move', x, y);
+  return { x, y };
 }
 
 function optionValue(el: HTMLSelectElement, label: string) {
