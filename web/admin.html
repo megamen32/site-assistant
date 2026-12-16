@@ -2,409 +2,232 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090909" />
     <title>Site Assistant · Кабинет</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/landing.css" />
     <style>
-      :root {
-        --bg: #070707;
-        --ink: #f3efe6;
-        --mute: #aaa59b;
-        --dim: #716d65;
-        --line: rgb(243 239 230 / 0.14);
-        --gold: #e2b45a;
-        --jade: #7fd0a8;
-        --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
-        --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-        --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-      }
-      *,
-      *::before,
-      *::after {
-        box-sizing: border-box;
-      }
-      html {
-        color-scheme: dark;
-        background: var(--bg);
-        color: var(--ink);
-        font: 400 16px/1.6 var(--sans);
-        -webkit-font-smoothing: antialiased;
-      }
-      body {
-        margin: 0;
-        padding: clamp(18px, 3vw, 40px) clamp(16px, 4vw, 56px) 80px;
-        min-height: 100dvh;
-        background: radial-gradient(46% 30% at 20% 0%, rgb(226 180 90 / 0.08), transparent 70%)
-          no-repeat;
-        overflow-x: clip;
-      }
-      a {
-        color: inherit;
-        text-decoration: none;
-      }
-      h1,
-      h2 {
-        margin: 0;
-        font: 400 clamp(30px, 4vw, 52px) / 1.05 var(--serif);
-        letter-spacing: -0.03em;
-        text-wrap: balance;
-      }
-      h2 {
-        margin-top: 8px;
-        font-size: clamp(22px, 2.2vw, 32px);
-        line-height: 1.15;
-      }
-      p {
-        margin: 0;
-      }
-      code {
-        font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
-      }
-      :focus-visible {
-        outline: 2px solid var(--gold);
-        outline-offset: 3px;
-      }
-      .top {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 10px 28px;
-        margin-bottom: clamp(26px, 4vw, 54px);
-      }
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        font: 500 13px/1 var(--sans);
-        letter-spacing: 0.18em;
-        text-transform: uppercase;
-        white-space: nowrap;
-      }
-      .back {
-        font-size: 13px;
-        color: var(--dim);
-        transition: color 0.3s;
-      }
+      /* Кабинет строится поверх дизайн-системы /landing.css; здесь только отличия. */
       main {
-        max-width: 1040px;
-        margin: 0 auto;
+        max-width: none;
       }
-      main[hidden],
-      #login[hidden] {
+      main[hidden] {
         display: none;
       }
+      section:not(.hero) {
+        padding: clamp(2.4rem, 5vw, 4rem) 0;
+      }
+      .hero {
+        min-height: 0;
+        padding: clamp(3rem, 6vw, 5rem) 0;
+      }
       #login {
-        max-width: 460px;
-        margin: 28px auto 0;
-        padding: clamp(22px, 3vw, 34px);
-        border: 1px solid var(--line);
-        border-radius: 2px;
-        animation: rise 0.7s var(--ease) both;
+        padding: clamp(3rem, 8vw, 7rem) 0;
       }
-      main > .row,
-      main > form,
-      main > section,
-      main > p.bar {
-        margin-top: clamp(34px, 5vh, 56px);
-        padding-top: clamp(22px, 3vh, 34px);
-        border-top: 1px solid var(--line);
-        animation: rise 0.7s var(--ease) both;
+      #login input {
+        max-width: 30rem;
       }
-      .row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px;
-      }
-      .kicker {
-        font: 500 11px/1 var(--sans);
-        letter-spacing: 0.22em;
-        text-transform: uppercase;
+      #notice {
+        min-height: 1.6em;
         color: var(--gold);
-      }
-      .bar {
-        min-height: 22px;
-        margin: 18px 0 0;
-        font-size: 14px;
-        color: var(--mute);
       }
       label {
         display: block;
-        font-size: 13px;
-        line-height: 1.5;
-        color: var(--mute);
+        margin: 1.1rem 0;
+        font-size: 0.92rem;
+        color: #c5c2bc;
+      }
+      label .meta {
+        display: block;
+        margin-bottom: 0.4rem;
       }
       input,
-      textarea,
       select,
-      button {
-        font: inherit;
-        color: var(--ink);
-        max-width: 100%;
-      }
-      input:not([type='checkbox']),
-      textarea,
-      select {
-        display: block;
+      textarea {
         width: 100%;
-        margin-top: 6px;
-        padding: 10px 12px;
+        background: none;
+        color: var(--paper);
         border: 1px solid var(--line);
-        border-radius: 2px;
-        background: rgb(243 239 230 / 0.04);
-        transition: border-color 0.3s;
+        border-radius: 0.6rem;
+        padding: 0.75em 1em;
+        font: inherit;
+        margin-top: 0.3rem;
       }
       textarea {
+        min-height: 5em;
         resize: vertical;
-        min-height: 76px;
-      }
-      input:focus,
-      textarea:focus,
-      select:focus {
-        outline: none;
-        border-color: var(--gold);
       }
       input[type='checkbox'] {
+        width: auto;
         accent-color: var(--gold);
-        width: 15px;
-        height: 15px;
-        margin: 0 9px 0 0;
-        vertical-align: -2px;
+        display: inline-block;
+        margin: 0 0.6em 0 0;
       }
-      button {
-        padding: 11px 20px;
-        border: 1px solid var(--ink);
-        border-radius: 2px;
-        background: transparent;
-        color: var(--ink);
-        font: 500 14px/1 var(--sans);
-        cursor: pointer;
-        transition:
-          color 0.3s var(--ease),
-          border-color 0.3s var(--ease),
-          background 0.3s var(--ease);
+      button.cta {
+        margin-top: 1.4rem;
       }
-      button:hover,
-      button:focus-visible {
-        background: var(--gold);
-        border-color: var(--gold);
-        color: #070707;
+      button.ghost {
+        border: 1px solid var(--line);
       }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 16px;
-        margin-top: 18px;
+      #author {
+        max-width: 22rem;
+        margin-bottom: 1.4rem;
       }
-      form small {
-        display: block;
-        margin-top: 16px;
-        font-size: 13px;
-        color: var(--dim);
+      #project {
+        max-width: 34rem;
       }
-      form button {
-        margin-top: 18px;
+      .goalline {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6em;
+        margin-top: 2.4rem;
       }
-      code#snippet {
-        display: block;
-        margin-top: 18px;
-        padding: 14px 16px;
-        border-left: 1px solid var(--gold);
-        background: rgb(243 239 230 / 0.03);
-        color: var(--jade);
-        font-size: 13px;
-        line-height: 1.6;
+      .goalline .ghost {
+        padding: 0.7em 1.3em;
+        font-size: 0.88rem;
+      }
+      .task {
+        padding: 1.5rem 0;
+        border-top: 1px solid var(--line);
+      }
+      .task:first-of-type {
+        border-top: 0;
+      }
+      .goal {
+        font: 400 clamp(1.5rem, 2.6vw, 2.5rem) / 1.15 var(--serif);
+        letter-spacing: -0.035em;
+        margin: 0;
         overflow-wrap: anywhere;
       }
+      .chip.ok {
+        color: #8fd6ae;
+      }
+      .chip.bad {
+        color: #e0a08a;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding: 0.8rem 0;
+      }
+      summary {
+        cursor: pointer;
+        color: #c5c2bc;
+      }
+      summary:hover {
+        color: var(--gold);
+      }
+      details p {
+        margin: 0.5rem 0 0 1.2rem;
+        font-size: 0.9rem;
+      }
+      .empty {
+        margin-top: 2.2rem;
+        color: var(--grey);
+      }
       #total {
-        font: 400 clamp(19px, 2vw, 26px) / 1.3 var(--serif);
-        color: var(--ink);
-        margin-top: 16px;
-        max-width: 60ch;
+        font: 400 clamp(1.4rem, 2.4vw, 2.2rem) / 1.3 var(--serif);
+        margin: 1.4rem 0 0;
       }
       #usage,
       #events,
-      #trace {
-        margin-top: 16px;
+      #tasklist {
+        margin-top: 2.2rem;
         overflow-x: auto;
       }
       table {
         border-collapse: collapse;
         width: 100%;
-        font-size: 14px;
+        font-size: 0.95rem;
       }
-      td,
-      th {
-        padding: 10px 14px 10px 0;
+      th,
+      td {
         text-align: left;
+        padding: 0.7rem 1.4rem 0.7rem 0;
         border-bottom: 1px solid var(--line);
+        font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
-      tr:first-child td,
-      th {
-        font: 500 11px/1.6 var(--sans);
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--dim);
-      }
       td {
-        color: var(--ink);
-        font-variant-numeric: tabular-nums;
+        color: #ddd;
       }
-      #trace details {
+      #snippet {
         border-top: 1px solid var(--line);
-        padding: 12px 0;
-      }
-      #trace summary {
-        cursor: pointer;
-        font: 400 15px/1.4 var(--sans);
-        color: var(--ink);
-      }
-      #trace p {
-        margin: 8px 0 0 4px;
-        font-size: 13px;
-        line-height: 1.6;
-        color: var(--mute);
+        margin-top: 1.6rem;
+        padding-top: 1.4rem;
+        color: #8fd6ae;
         overflow-wrap: anywhere;
       }
-      #author {
-        margin-bottom: 14px;
-      }
       #export {
-        margin-top: 14px;
+        margin-top: 1.4rem;
       }
-      .foot {
-        margin-top: 60px;
-        padding-top: 18px;
-        border-top: 1px solid var(--line);
-        font-size: 12px;
-        color: var(--dim);
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 28px;
-      }
-      @keyframes rise {
-        from {
-          opacity: 0;
-          transform: translateY(10px);
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          animation: none !important;
-          transition: none !important;
-        }
+      #notice:empty {
+        display: none;
       }
     </style>
   </head>
   <body>
-    <div class="top">
-      <span class="brand">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="#e2b45a" aria-hidden="true">
-          <path
-            d="M8 0c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z"
-          />
-        </svg>
-        Site Assistant
-      </span>
-      <a class="back" href="/">← К демонстрации</a>
-    </div>
-    <p class="kicker">Кабинет владельца</p>
-    <h1>
-      Site Assistant ·
-      <em>Кабинет</em>
-    </h1>
+    <header>
+      <a class="brand" href="/">Site Assistant</a>
+      <nav aria-label="Разделы">
+        <a href="#tasks">Задачи</a>
+        <a href="#spend">Расход</a>
+        <a href="#actions">Действия</a>
+        <a href="#setup">Настройки</a>
+      </nav>
+      <a class="demo" href="/">
+        Демо
+        <span>↗</span>
+      </a>
+    </header>
     <form id="login">
-      <p class="kicker">Вход</p>
-      <label>
+      <div class="label">
+        <i></i>
+        Кабинет владельца
+      </div>
+      <label class="meta">
         Ключ владельца сервиса
         <input type="password" id="key" required autocomplete="off" />
       </label>
-      <button>Войти</button>
+      <button class="cta">Войти</button>
     </form>
-    <p class="bar" role="status" id="notice"></p>
+    <p id="notice" role="status"></p>
     <main hidden>
-      <div class="row">
-        <select aria-label="Проект" id="project"></select>
-        <button id="new">Новый проект</button>
-        <button id="refresh">Обновить отчёт</button>
-        <button id="logout">Выйти</button>
-      </div>
-      <form id="settings">
-        <p class="kicker">Настройки</p>
-        <div class="grid">
-          <label>
-            Адрес сайта без пути
-            <input name="origin" type="url" required />
-          </label>
-          <label>
-            Имя помощника
-            <input name="name" required />
-          </label>
-          <label>
-            Модель
-            <select name="model" id="models"></select>
-          </label>
+      <section class="hero" id="tasks">
+        <div class="label">01 &nbsp;/&nbsp; Задачи · последние 100 вызовов модели</div>
+        <h1>
+          Что хотели сделать
+          <br />
+          <em>и не смогли?</em>
+        </h1>
+        <p>
+          Веб-аналитика считает визиты и пути. Здесь — то, что просили словами: чем закончился
+          каждый запрос, сколько он стоил и кто помог.
+        </p>
+        <div class="goalline">
+          <select aria-label="Проект" id="project"></select>
+          <button id="new" class="ghost" title="Новый проект">Новый проект</button>
+          <button id="refresh" class="ghost" title="Обновить отчёт">Обновить отчёт</button>
+          <button id="logout" class="ghost">Выйти</button>
         </div>
-        <label>
-          Инструкции владельца
-          <textarea rows="3" name="instructions"></textarea>
-        </label>
-        <div class="grid">
-          <label>
-            Токенов в месяц
-            <input name="monthly" type="number" min="1" required />
-          </label>
-          <label>
-            Токенов на задачу
-            <input name="per_task" type="number" min="1" required />
-          </label>
-          <label>
-            Максимум шагов
-            <input name="steps" type="number" min="1" max="30" required />
-          </label>
-        </div>
-        <small>
-          До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в
-          резерве.
-        </small>
-        <div class="grid">
-          <label>
-            <input type="checkbox" name="enabled" />
-            Включён
-          </label>
-          <label>
-            <input name="analytics" type="checkbox" />
-            Аналитика кликов
-          </label>
-          <label>
-            <input name="confirm" type="checkbox" />
-            Подтверждать нажатия кнопок
-          </label>
-        </div>
-        <button>Сохранить настройки</button>
-        <code id="snippet"></code>
-      </form>
-      <section>
-        <p class="kicker">Расходы</p>
-        <h2>За месяц · UTC</h2>
+        <div id="tasklist" role="status" aria-atomic="false"></div>
+      </section>
+      <section id="spend">
+        <div class="label">02 &nbsp;/&nbsp; Расход</div>
+        <h2>
+          Токены
+          <em>и деньги</em>
+        </h2>
         <p id="total"></p>
         <div id="usage"></div>
       </section>
-      <section>
-        <p class="kicker">Диагностика</p>
-        <h2>Задачи</h2>
-        <p>
-          Последние 100 вызовов модели. Расход — по данным шлюза, действия и проверка — по событиям
-          виджета.
-        </p>
-        <div id="trace"></div>
-      </section>
-      <section>
-        <p class="kicker">Действия</p>
-        <h2>За 30 дней</h2>
+      <section id="actions">
+        <div class="label">03 &nbsp;/&nbsp; Действия · 30 дней</div>
+        <h2>
+          Кто что
+          <em>делал</em>
+        </h2>
         <select aria-label="Источник" id="author">
           <option value="">Все источники</option>
           <option value="human">Человек</option>
@@ -413,13 +236,72 @@
           <option value="unknown">Неизвестно</option>
         </select>
         <div id="events"></div>
-        <button id="export">Выгрузить JSON</button>
+        <button id="export" class="ghost">Выгрузить JSON</button>
       </section>
-      <p class="foot">
-        <span>Site Assistant · Кабинет</span>
-        <span>Пример на демонстрации вымышленный</span>
-      </p>
+      <section id="setup">
+        <div class="label">04 &nbsp;/&nbsp; Настройки</div>
+        <h2>
+          Проект
+          <em>без сюрпризов</em>
+        </h2>
+        <form id="settings">
+          <label>
+            <span class="meta">Адрес сайта без пути</span>
+            <input name="origin" type="url" required />
+          </label>
+          <label>
+            <span class="meta">Имя помощника</span>
+            <input name="name" required />
+          </label>
+          <label>
+            <span class="meta">Модель</span>
+            <select name="model" id="models"></select>
+          </label>
+          <label>
+            <span class="meta">Инструкции владельца</span>
+            <textarea rows="3" name="instructions"></textarea>
+          </label>
+          <div class="spread">
+            <label>
+              <span class="meta">Токенов в месяц</span>
+              <input name="monthly" type="number" min="1" required />
+            </label>
+            <label>
+              <span class="meta">Токенов на задачу</span>
+              <input name="per_task" type="number" min="1" required />
+            </label>
+            <label>
+              <span class="meta">Максимум шагов</span>
+              <input name="steps" type="number" min="1" max="30" required />
+            </label>
+          </div>
+          <small>
+            До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в
+            резерве.
+          </small>
+          <div class="spread">
+            <label>
+              <input type="checkbox" name="enabled" />
+              Включён
+            </label>
+            <label>
+              <input name="analytics" type="checkbox" />
+              Аналитика кликов
+            </label>
+            <label>
+              <input name="confirm" type="checkbox" />
+              Подтверждать нажатия кнопок
+            </label>
+          </div>
+          <button class="cta">Сохранить настройки</button>
+          <code id="snippet"></code>
+        </form>
+      </section>
     </main>
+    <footer>
+      <span>Аналитика: визиты считает ваш Umami; здесь — задачи и подтверждённые результаты.</span>
+      <a href="/">Демонстрация</a>
+    </footer>
     <script>
       const $ = (s) => document.querySelector(s),
         form = $('#settings'),
@@ -476,34 +358,55 @@
             .map((e) => [labels[e.author], labels[e.kind], e.screen, e.target, e.count, e.visits]),
         );
       }
-      function diagnostics() {
-        const trace = $('#trace');
-        trace.replaceChildren();
-        const tasks = new Map();
+      function tasks() {
+        const wrap = $('#tasklist');
+        wrap.replaceChildren();
+        const groups = new Map();
         for (const call of report.trace) {
-          if (!tasks.has(call.task)) tasks.set(call.task, []);
-          tasks.get(call.task).unshift(call);
+          const key = call.operation || (call.task && call.task !== 'none' ? call.task : '');
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).unshift(call);
         }
-        for (const calls of tasks.values()) {
-          const first = calls[0],
-            row = document.createElement('details'),
-            title = document.createElement('summary');
-          const date = new Date(first.at * 1000).toLocaleString('ru-RU');
-          title.textContent = `${date} · ${first.model} · ${labels[first.outcome] ?? 'Без проверки'} · действий: ${first.actions}`;
-          row.append(title);
+        const rows = [...groups.entries()].sort((a, b) => b[1][0].at - a[1][0].at);
+        for (const [key, calls] of rows) {
+          const first = calls[0];
+          const input = calls.reduce((n, c) => n + (c.input ?? 0), 0);
+          const output = calls.reduce((n, c) => n + (c.output ?? 0), 0);
+          const usd = calls.reduce((n, c) => n + (c.cost ?? 0), 0) / 1e6;
+          const box = document.createElement('article');
+          box.className = 'task';
+          const line = document.createElement('div');
+          line.className = 'spread';
+          const goal = document.createElement('p');
+          goal.className = 'goal';
+          goal.textContent = key || 'Без сформулированной задачи';
+          const chip = document.createElement('span');
+          chip.className =
+            'chip' +
+            (first.outcome === 'verified' ? ' ok' : first.outcome === 'failed' ? ' bad' : '');
+          chip.textContent = first.outcome
+            ? (labels[first.outcome] ?? first.outcome)
+            : 'Без подтверждения';
+          line.append(goal, chip);
+          box.append(line);
+          const details = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.className = 'meta';
+          summary.textContent = `${calls.length} вызов(ов) · токены ${input || '—'} → ${output || '—'} · $${usd.toFixed(6)} · ${new Date(first.at * 1000).toLocaleString('ru-RU')}`;
+          details.append(summary);
           for (const [i, c] of calls.entries()) {
             const step = document.createElement('p');
-            const profile = models.find((m) => m.model === c.model);
-            const price =
-              c.cost != null && (profile?.input || profile?.output)
-                ? `$${(c.cost / 1e6).toFixed(6)}`
-                : '—';
+            const price = c.cost != null ? `$${(c.cost / 1e6).toFixed(6)}` : '—';
             step.textContent = `${i + 1}. ${c.status ? `HTTP ${c.status}` : 'Ошибка сети'} · ${c.ms} мс · сообщений: ${c.messages} · изображений: ${c.images} · предложено: ${c.tools.join(', ') || '—'} · запрошено: ${c.requested.join(', ') || '—'} · токены: ${c.input ?? '—'} → ${c.output ?? '—'} · ${price}`;
-            row.append(step);
+            details.append(step);
           }
-          trace.append(row);
+          box.append(details);
+          wrap.append(box);
         }
-        if (!tasks.size) trace.textContent = 'Пока нет данных';
+        if (!rows.length) {
+          wrap.className = 'empty';
+          wrap.textContent = 'Пока нет задач — попробуйте помощника на демо-странице.';
+        }
       }
       async function refresh() {
         const id = project.value;
@@ -511,7 +414,7 @@
         if (id !== project.value) return;
         report = data;
         events();
-        diagnostics();
+        tasks();
         $('#total').textContent =
           `Использовано и зарезервировано: ${report.usage.reduce((n, x) => n + x.budget_used, 0)} из ${projects[id].monthly} токенов`;
         table(
