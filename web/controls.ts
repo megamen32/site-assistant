@@ -1,14 +1,20 @@
 import type { Control, Role, Value } from './actions';
-import type { Command, Outcome, Scope } from '../vendor/contract';
+import type { Catalog, Command, Outcome, Scope } from '../vendor/contract';
 
-type Page = { snapshot(): Scope; execute(command: Command): Promise<Outcome> };
+type Page = {
+  snapshot(): Scope;
+  execute(command: Command): Promise<Outcome>;
+  edit(scope: Scope & { operationId: string }, selector: string, value: Value): Promise<Outcome>;
+};
 
 // The pinned Embedded bundle runs in the widget's private script scope.
 declare const driver: {
+  catalog: Catalog;
   snapshot(doc: Document): { nodes: readonly { selector: string; disabled: boolean }[] };
   connect(options: { version: 1; document: Document; sessionId: string; tabId: number }): Page;
   paintCursor(action: 'move', x: number, y: number): boolean;
 };
+export const catalog = driver.catalog;
 
 export const connectPage = (project: string) =>
   driver.connect({ version: 1, document, sessionId: `site-assistant:${project}`, tabId: 1 });
@@ -196,12 +202,9 @@ export function apply(
   value: Value,
 ) {
   const scope = { tabId, documentId, revision, operationId };
-  if (typeof value !== 'string')
-    return page.execute({ ...scope, name: 'browser_click', args: { selector } });
-  const text = el instanceof HTMLSelectElement ? optionValue(el, value) : value;
-  return page.execute({
-    ...scope,
-    name: 'browser_type',
-    args: { selector, text, clear: true, submit: false },
-  });
+  return page.edit(
+    scope,
+    selector,
+    el instanceof HTMLSelectElement && typeof value === 'string' ? optionValue(el, value) : value,
+  );
 }

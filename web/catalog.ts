@@ -1,0 +1,142 @@
+import { catalog, observe, privateControl, recheck, type connectPage } from './controls';
+import { describePage, selectionGroups } from './groups';
+import type { Mode, Step } from './actions';
+
+type Page = ReturnType<typeof connectPage>;
+export function frame(page: Page, limit: number) {
+  const targets = observe(limit);
+  return {
+    targets,
+    groups: selectionGroups(targets),
+    scope: page.snapshot(),
+    address: location.href,
+    nodes: [...targets.values()].map((t) => t.node),
+  };
+}
+type Frame = ReturnType<typeof frame>;
+
+function pictures() {
+  return [...document.querySelectorAll('img,canvas')]
+    .filter((el): el is HTMLImageElement | HTMLCanvasElement => {
+      if (
+        !(el instanceof HTMLImageElement || el instanceof HTMLCanvasElement) ||
+        privateControl(el) ||
+        el.closest('[data-bezbrowser-ignore]')
+      )
+        return false;
+      const r = el.getBoundingClientRect();
+      return (
+        r.width >= 16 &&
+        r.height >= 16 &&
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el
+      );
+    })
+    .slice(0, 20);
+}
+
+function pixels(el: HTMLImageElement | HTMLCanvasElement) {
+  const canvas = document.createElement('canvas'),
+    ctx = canvas.getContext('2d');
+  const w = el instanceof HTMLImageElement ? el.naturalWidth : el.width,
+    h = el instanceof HTMLImageElement ? el.naturalHeight : el.height;
+  if (ctx && w && h)
+    for (const size of [512, 320, 192, 128, 80]) {
+      const scale = Math.min(1, size / Math.max(w, h));
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', 0.76);
+      if (data.length <= 10000) return data;
+    }
+  throw Error('Не удалось подготовить изображение.');
+}
+
+export function bind(
+  page: Page,
+  mode: Mode,
+  limit: number,
+  vision: boolean,
+  execute: (steps: Step[], frame: Frame) => Promise<string>,
+  approve: (message: string, preview?: string) => Promise<void>,
+  check: () => void,
+  record: (name: string, verified: boolean) => void,
+) {
+  let current: Frame,
+    images: ReturnType<typeof pictures> = [],
+    pending: string | undefined;
+  const refresh = () => {
+    check();
+    current = frame(page, 200);
+    images = vision ? pictures() : [];
+    const labels = images.map((el, i) => [
+      i + 1,
+      el.getAttribute('alt')?.slice(0, 100) ?? el.localName,
+    ]);
+    return (
+      describePage(current.nodes, current.groups) +
+      (labels.length ? ` Images [image id,label]: ${JSON.stringify(labels)}` : '')
+    );
+  };
+  const read = (query?: string) => {
+    const description = refresh();
+    return query
+      ? JSON.stringify(
+          current.nodes.filter((n) => n.name.toLowerCase().includes(query.toLowerCase())),
+        )
+      : description;
+  };
+  const image = async (id: number) => {
+    const el = images[id - 1];
+    if (!el || !pictures().includes(el)) throw Error('Изображение недоступно.');
+    let data: string;
+    try {
+      data = pixels(el);
+    } catch {
+      return 'Image unavailable. Use text instead.';
+    }
+    await approve('Отправить эту картинку модели?', data);
+    check();
+    pending = data;
+    return 'Approved image attached to the next message.';
+  };
+  const tools = () =>
+    catalog(
+      {
+        read,
+        ...(vision && images.length ? { attach: image } : {}),
+        target: (id: number) => {
+          check();
+          const t = current.targets.get(id);
+          if (!t) throw Error('Цель недоступна.');
+          recheck(t, current.address);
+          return { ...t, label: t.node.name };
+        },
+        ...(mode === 'explain' ? {} : { act: (steps: Step[]) => execute(steps, current) }),
+        ...(mode === 'do'
+          ? {
+              input: {
+                scope: () => current.scope,
+                approve,
+                record,
+                execute: async (command) => {
+                  check();
+                  const result = await page.execute(command);
+                  check();
+                  return result;
+                },
+              },
+            }
+          : {}),
+      },
+      limit,
+    );
+  return {
+    tools,
+    refresh,
+    takeImage: () => {
+      const image = pending;
+      pending = undefined;
+      return image;
+    },
+  };
+}

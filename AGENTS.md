@@ -8,6 +8,9 @@ running widget before claiming a feature is available.
 
 - BezBrowser owns the page operations and their schemas. Consume its catalog;
   do not keep a second list of tool names in the widget or gateway.
+  Prove discovery with a new Embedded operation from `tools/list` through
+  `tools/call` and its observable effect, without a widget-side handler.
+  Keep the stateless MCP transport and Tasks implementation upstream.
 - Keep site vocabulary and intent guesses out of the agent runtime. Bind an
   approved operation to its exact targets, then observe again for a new turn.
 - When a task fails, trace what was offered, sent, requested, executed and

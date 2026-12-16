@@ -21,8 +21,12 @@ pub(super) async fn completion(
         || !slug(&turn.operation)
         || turn.model != project.model
         || turn.messages.is_empty()
-        || turn.tools.len() > 1
-        || turn.tools.iter().any(|t| t["function"]["name"] != "act")
+        || turn.tools.len() > 32
+        || turn.tools.iter().any(|t| {
+            t["type"] != "function"
+                || !t["function"]["name"].as_str().is_some_and(slug)
+                || t["function"]["parameters"]["type"] != "object"
+        })
     {
         return Err(INVALID);
     }
@@ -32,6 +36,24 @@ pub(super) async fn completion(
         .find(|p| p.model == project.model)
         .ok_or(MODEL)?;
     let output = provider.agent_output.filter(|n| *n > 0).ok_or(DENIED)?;
+    for m in &turn.messages {
+        if let Some(parts) = m["content"].as_array() {
+            for part in parts {
+                if part["type"] == "text" {
+                    continue;
+                }
+                if part["type"] != "image_url"
+                    || m["role"] != "user"
+                    || !provider.input_types.iter().any(|t| t == "image")
+                    || !part["image_url"]["url"].as_str().is_some_and(|url| {
+                        url.starts_with("data:image/jpeg;base64,") && url.len() <= 10000
+                    })
+                {
+                    return Err(INVALID);
+                }
+            }
+        }
+    }
     let mut messages = turn.messages;
     let after_tool = messages.last().is_some_and(|m| m["role"] == "tool");
     if !project.instructions.trim().is_empty() {

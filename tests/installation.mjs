@@ -3,7 +3,13 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
-import { checkCorrection, checkDisconnect, checkMobileAction, requestedSteps } from './turns.mjs';
+import {
+  checkCatalog,
+  checkCorrection,
+  checkDisconnect,
+  checkMobileAction,
+  requestedSteps,
+} from './turns.mjs';
 import { checkLanding } from './landing.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
 import { checkMarkdown, markdownAnswer } from './markdown.mjs';
@@ -36,8 +42,8 @@ const provider = await listen(async (req, res) => {
               id: 'one',
               type: 'function',
               function: {
-                name: 'act',
-                arguments: JSON.stringify({ steps }),
+                name: steps.name ?? 'act',
+                arguments: JSON.stringify(steps.args ?? { steps }),
               },
             },
           ],
@@ -114,7 +120,9 @@ const service = spawn(process.env.BIN || 'target/debug/site-assistant', [], {
     PROVIDERS: JSON.stringify(
       ['first', 'second', 'local/test'].map((model) => ({
         model,
-        ...(model === 'local/test' ? { key_env: 'TEST_PROVIDER_KEY', agent_output: 1024 } : {}),
+        ...(model === 'local/test'
+          ? { key_env: 'TEST_PROVIDER_KEY', agent_output: 1024, inputTypes: ['text', 'image'] }
+          : {}),
         url: provider.origin,
         input: 1000,
         output: 2000,
@@ -312,7 +320,7 @@ try {
   await ask('Включи доставку');
   await finished();
   assert.equal(await check.isChecked(), true, await p.innerText('#feed'));
-  assert.equal(await p.innerText('#status'), 'Проверено');
+  assert.equal(await p.innerText('#status'), 'Проверено', await p.innerText('#feed'));
   await checkDev(p);
   await ask('ты какая модель?');
   await finished();
@@ -365,7 +373,8 @@ try {
   await ask('Введи Казань');
   await finished();
   assert.equal(await city.inputValue(), 'Казань');
-  assert.doesNotMatch(calls.at(-1).messages[0].content, /Город/);
+  assert.match(calls.at(-1).messages[0].content, /Город/);
+  await checkCatalog({ p, ask, finished, calls, site });
   await checkSelection({ p, ask, finished, calls });
   snippet = snippet.replace(
     '<script ',

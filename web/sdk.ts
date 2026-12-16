@@ -15,14 +15,14 @@ import {
   apply,
   connectPage,
   matches,
-  observe,
   point,
   privateControl,
   recheck,
   type Target,
 } from './controls';
 import type { Scope } from '../vendor/contract';
-import { expandSelection, selectionGroups, validateSteps } from './groups';
+import { expandSelection, validateSteps } from './groups';
+import { bind, frame } from './catalog';
 import template from './widget.html';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -48,6 +48,7 @@ async function install(script: HTMLScriptElement, project: string) {
   }
   const confirmClicks = config.confirm;
   const modelId = config.agent;
+  const vision = !!config.vision;
   const dev = new URL(script.src).pathname === '/dev.js';
   const agentUrl = new URL(dev ? '/dev-agent.js' : '/agent.js', url);
   let chat: ReturnType<typeof import('./agent').conversation> | undefined;
@@ -132,10 +133,21 @@ async function install(script: HTMLScriptElement, project: string) {
   function assertRunning(run: Run) {
     if (active !== run || !mount.isConnected || document.hidden) throw Error('Остановлено');
   }
-  function waitHuman(run: Run, t: Target, { value }: Step, guided: boolean, prompt?: string) {
+  function waitHuman(
+    run: Run,
+    prompt: string,
+    guided?: { t: Target; value: Step['value'] },
+    preview?: string,
+  ) {
     question.hidden = false;
-    part('#prompt').textContent = prompt ?? promptFor(t.node, value, guided);
-    yes.hidden = guided;
+    part('#prompt').textContent = prompt;
+    if (preview) {
+      const img = new Image();
+      img.src = preview;
+      img.style.cssText = 'display:block;max-width:100%;max-height:20vh';
+      part('#prompt').append(img);
+    }
+    yes.hidden = !!guided;
     return new Promise<void>((resolve, reject) => {
       const { signal } = run.controller;
       const abort = () => reject(Error('Остановлено'));
@@ -147,9 +159,9 @@ async function install(script: HTMLScriptElement, project: string) {
       };
       if (guided)
         guide = {
-          el: t.el,
+          el: guided.t.el,
           check: (kind) => {
-            if (value == null ? kind === 'click' : matches(t, value)) finish();
+            if (guided.value == null ? kind === 'click' : matches(guided.t, guided.value)) finish();
           },
         };
       yes.onclick = finish;
@@ -192,8 +204,9 @@ async function install(script: HTMLScriptElement, project: string) {
     if (t.group || document.elementFromPoint(x, y) === mount) panel.classList.add('acting');
     panel.classList.toggle('above', y > innerHeight / 2);
     status(node.name);
-    if (decision === 'guide') return waitHuman(run, t, step, true);
-    if (decision === 'confirm' || (t.group && !confirmed)) await waitHuman(run, t, step, false);
+    if (decision === 'guide') return waitHuman(run, promptFor(t.node, value, true), { t, value });
+    if (decision === 'confirm' || (t.group && !confirmed))
+      await waitHuman(run, promptFor(t.node, value, false));
     await delay(370);
     assertRunning(run);
     recheck(t, address);
@@ -240,12 +253,11 @@ async function install(script: HTMLScriptElement, project: string) {
     try {
       while (task.done.length < limit) {
         status('Читаю страницу…');
-        const address = location.href,
-          targets = observe(modelId ? 200 : 120);
-        const groups = selectionGroups(targets);
-        const scope = page.snapshot();
-        const nodes = [...targets.values()].map((t) => t.node);
-        const execute = async (plan: Step[], more = false) => {
+        const execute = async (
+          plan: Step[],
+          { targets, groups, scope, address }: ReturnType<typeof frame>,
+          more = false,
+        ) => {
           const steps = validateSteps(targets, expandSelection(groups, plan));
           if (task.mode === 'explain' || task.done.length + steps.length > limit)
             throw Error(
@@ -262,12 +274,14 @@ async function install(script: HTMLScriptElement, project: string) {
               typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
                 ? first.group
                 : steps.map((s) => targets.get(s.id)?.node.name).join('; ');
-            await waitHuman(run, first, steps[0]!, false, `${label} — добавить ${steps.length}?`);
+            await waitHuman(run, `${label} — добавить ${steps.length}?`);
           }
           for (const step of steps) {
             assertRunning(run);
             const target = targets.get(step.id);
             if (!target) throw Error('Цель больше не доступна.');
+            if (edits.some((e) => e.target.el === target.el))
+              throw Error('Повтор изменения остановлен. Проверьте результат.');
             const { role, name } = target.node;
             const navigates = role === 'link' || role === 'button';
             if (navigates && task.done.includes(name))
@@ -295,9 +309,23 @@ async function install(script: HTMLScriptElement, project: string) {
           const answer = await chat({
             task,
             signal: run.controller.signal,
-            controls: nodes,
-            groups,
-            execute,
+            ...bind(
+              page,
+              task.mode,
+              limit,
+              vision,
+              execute,
+              (message, preview) => waitHuman(run, message, undefined, preview),
+              () => assertRunning(run),
+              (name, verified) => {
+                if (!verified) clicked = true;
+                trace.add('Страница', {
+                  execution: name,
+                  verification: verified ? 'Прокрутка проверена' : 'Эффект неизвестен',
+                });
+              },
+            ),
+            acted: () => clicked || edits.length > 0,
             observe: trace.observer(modelId, metrics, run.task),
           });
           assertRunning(run);
@@ -309,6 +337,8 @@ async function install(script: HTMLScriptElement, project: string) {
             return;
           }
         } else {
+          const current = frame(page, 120),
+            { nodes } = current;
           const plan = await api.plan(task, nodes, run.controller.signal);
           assertRunning(run);
           trace.add('План', {
@@ -323,7 +353,7 @@ async function install(script: HTMLScriptElement, project: string) {
             stop('Ответ получен', 'answer');
             return;
           }
-          await execute(plan.steps, plan.more);
+          await execute(plan.steps, current, plan.more);
           if (plan.more) continue;
         }
         const result = outcome({

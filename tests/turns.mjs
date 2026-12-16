@@ -4,6 +4,13 @@ const save = 'Нажми «Записать»';
 
 export function requestedSteps(messages) {
   const { role, content } = messages.at(-1);
+  if (content === 'Сначала доставка, затем район') return [{ id: 3, value: true }];
+  if (role === 'tool' && messages.at(-3)?.content === 'Сначала доставка, затем район') {
+    const id = messages[0].content.match(/"id":(\d+),"role":"text","name":"Район"/);
+    if (id) return { name: 'browser_type', args: { id: Number(id[1]), text: 'Центр' } };
+  }
+  if (content === 'Цвет рисунка?') return { name: 'browser_image', args: { id: 1 } };
+  if (content === 'Подсвети город') return { name: 'browser_highlight', args: { id: 2 } };
   if (role === 'tool' && messages.at(-3)?.content === save) return [{ id: 4 }];
   if (content === save) return [{ id: 4, value: {} }];
   if (messages.findLast((m) => m.role === 'user')?.content === 'Некорректный инструмент')
@@ -11,6 +18,63 @@ export function requestedSteps(messages) {
   if (content === 'Выбери все доступные варианты') return [{ id: 201 }];
   if (content === 'Введи Казань') return [{ id: 2, value: 'Казань' }];
   if (content === 'Включи доставку') return [{ id: 3, value: true }];
+}
+
+export async function checkCatalog({ p, ask, finished, calls, site }) {
+  await p.goto(site.origin + '/?sa=dev');
+  await p.click('#launcher');
+  await p.evaluate(() => {
+    document.querySelector('[data-sa-id=shipping]').onchange = () =>
+      document.body.insertAdjacentHTML('beforeend', '<input aria-label="Район">');
+    for (const el of document.querySelectorAll('[data-sa-id]')) el.removeAttribute('data-sa-id');
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, c.width, c.height);
+    document.body.prepend(c);
+  });
+  const n = calls.length;
+  await ask('Сначала доставка, затем район');
+  await finished();
+  assert.ok(calls[n].tools.some((t) => t.function.name === 'browser_type'));
+  assert.equal(calls.length - n, 3, await p.innerText('#feed'));
+  assert.equal(await p.inputValue('[aria-label=Район]'), 'Центр');
+  assert.doesNotMatch(JSON.stringify(calls.slice(n)), /data:image/);
+  await ask('Цвет рисунка?', 'explain');
+  await p.locator('#question:visible').waitFor();
+  assert.ok(
+    calls
+      .at(-1)
+      .tools.every(
+        (t) => !['act', 'browser_type', 'browser_click', 'browser_key'].includes(t.function.name),
+      ),
+  );
+  await p.click('#stop');
+  assert.doesNotMatch(JSON.stringify(calls.slice(n)), /data:image/);
+  await ask('Цвет рисунка?');
+  await p.locator('#question:visible,#send:enabled').first().waitFor();
+  assert.ok(await p.isVisible('#question'), await p.innerText('#feed'));
+  await p.click('#yes');
+  await finished();
+  const url = calls.at(-1).messages.at(-1).content[0].image_url.url;
+  assert.ok(
+    await p.evaluate(async (url) => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const [r, g, b] = ctx.getImageData(1, 1, 1, 1).data;
+      return r > 240 && g < 10 && b < 10;
+    }, url),
+  );
+  await ask('А теперь?');
+  await finished();
+  assert.doesNotMatch(JSON.stringify(calls.at(-1)), /data:image/);
+  await ask('Подсвети город');
+  await finished();
+  assert.ok(calls.at(-1).tools.some((t) => t.function.name === 'browser_highlight'));
+  assert.ok(await p.locator('[aria-label=Город]').evaluate((el) => el.getAnimations().length > 0));
 }
 
 export async function checkMobileAction({ p, ask, finished, site }) {

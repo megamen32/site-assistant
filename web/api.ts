@@ -22,6 +22,7 @@ function parseSettings(data: unknown): Settings {
     steps,
     confirm,
     agent: typeof data.agent === 'string' ? data.agent : undefined,
+    vision: Array.isArray(data.inputTypes) && data.inputTypes.includes('image'),
   };
 }
 

@@ -34,6 +34,8 @@ struct App {
 }
 #[derive(Deserialize)]
 struct Provider {
+    #[serde(default, rename = "inputTypes")]
+    input_types: Vec<String>,
     agent_output: Option<u32>,
     model: String,
     url: String,
@@ -145,10 +147,9 @@ async fn config(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> J
     let agent = a
         .profiles
         .iter()
-        .find(|m| m.model == p.model && m.agent_output.is_some())
-        .map(|m| &m.model);
+        .find(|m| m.model == p.model && m.agent_output.is_some());
     Ok(Json(
-        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent}),
+        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent.map(|m|&m.model),"inputTypes":agent.map(|m|&m.input_types)}),
     ))
 }
 async fn events(
