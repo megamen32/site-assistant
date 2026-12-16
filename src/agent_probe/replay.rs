@@ -1,4 +1,5 @@
 //! Narrow, test-only adapter for the delivery fixture. Never dispatch from SDK state alone.
+mod protocols;
 use super::*;
 use agentyk_core::{
     event::{EventData, EventRequest},
@@ -135,6 +136,58 @@ fn recover(
         pending,
         history: &history,
     }))
+}
+
+#[test]
+fn started_is_not_permission_to_repeat_or_skip() {
+    let a = ToolCall {
+        id: "a".into(),
+        name: "set_checked".into(),
+        arguments: json!({"id":2,"value":true}),
+    };
+    let b = ToolCall {
+        id: "b".into(),
+        arguments: json!({"id":3,"value":true}),
+        ..a.clone()
+    };
+    let turn = TurnId::from_uuid(Default::default());
+    let session = SessionId::from_uuid(Default::default());
+    let mut log = vec![
+        EventData::TurnStarted { max_iterations: 2 },
+        EventData::OutputMessageCompleted {
+            message_id: MessageId::from_uuid(Default::default()),
+            message: Message::assistant_with_calls("", vec![a.clone(), b.clone()]),
+            usage: Default::default(),
+        },
+    ];
+    let replay = |log: &[EventData]| {
+        let events = log
+            .iter()
+            .cloned()
+            .enumerate()
+            .map(|(i, data)| {
+                let id = EventId::from_uuid(format!("{:032x}", i + 1).parse().unwrap());
+                EventRequest::with_turn(session, turn, data).into_event(
+                    id,
+                    Default::default(),
+                    i as u64 + 1,
+                )
+            })
+            .collect::<Vec<_>>();
+        TurnState::replay(&events, turn).unwrap()
+    };
+    log.extend(replay(&log).on_tool_started("a"));
+    let mut interrupted = replay(&log);
+    assert!(matches!(interrupted.next_action(),TurnAction::ExecuteTool{call} if call==a));
+    assert!(
+        matches!(interrupted.pending_tool_actions().as_slice(),[TurnAction::ExecuteTool{call}] if call==&b)
+    );
+    log.extend(interrupted.on_tool_completed("a", &ToolOutput::text("checked")));
+    let mut resumed = replay(&log);
+    assert!(matches!(resumed.next_action(),TurnAction::ExecuteTool{call} if call==b));
+    log.extend(resumed.on_tool_started("b"));
+    log.extend(resumed.on_tool_completed("b", &ToolOutput::text("checked")));
+    assert!(matches!(replay(&log).next_action(), TurnAction::Reason));
 }
 
 #[test]

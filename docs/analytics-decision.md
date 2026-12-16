@@ -11,7 +11,7 @@
 - изоляция чтения по клиенту и прогнозируемая цена произвольных отчётов;
 - доставка с восстановлением после сбоя процесса, не только очередь в памяти;
 - удаление данных клиента по запросу с проверяемым результатом;
-- отчёты по сессии, профилю и группе компаний — то, за что в B2B платят;
+- отчёты по сессии и, при разрешённой идентификации, профилю; готовность платить за отчёты по компаниям остаётся гипотезой;
 - API, по которому наш сервер строит кабинет под своим брендом.
 
 ## Почему OpenPanel
@@ -21,7 +21,7 @@
 - **Ключ под клиента.** Сортировка `project_id, toDate(created_at), created_at, name` ([миграция ключей](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/db/src/code-migrations/8-order-keys.ts#L55-L66)) помогает ограничить чтение. [Измерение](analytics-benchmark.md): на воронку проекта с 9 000 событий прочитано 16 384 строки за 7 мс. Это не гарантия изоляции доступа.
 - **Доставка с восстановлением.** Официальный путь большого объёма — Redpanda/Kafka → воркеры → Redis → ClickHouse ([документация](https://openpanel.dev/docs/self-hosting/high-volume)), идемпотентный producer ([kafka.ts](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/modules/ingest/src/kafka.ts#L99)), обработчик ожидает запись буфера в Redis до подтверждения смещения ([consumer.ts](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/modules/ingest/src/consumer.ts#L93-L112)). Сохранность всех принятых событий от HTTP до отчёта проверяем отдельно по [плану выпуска](waterfall.md).
 - **Кластер.** [Схема поддерживает](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/db/src/clickhouse/migration.ts#L118-L126) replicated/distributed таблицы — рост с одного узла без смены движка.
-- **B2B-отчёты из коробки.** Профили, [группы компаний](https://openpanel.dev/docs/get-started/groups), воронки с выбором единицы: сессия, профиль или группа ([funnel.service.ts](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/modules/chart/funnel.service.ts#L92-L98)). Rybbit и Umami считают воронки только по сессии.
+- **Граница B2B-отчётов.** [Внутренний движок](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/modules/chart/funnel.service.ts#L92-L98) умеет группировать по компаниям, но [проверенный HTTP API](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/modules/export/export.routes.ts#L379-L387) допускает только сессию и профиль. В первом кабинете используем сессию. Группы не считаем преимуществом доступной интеграции. [Результаты исследования](research.md).
 - **Свой кабинет поверх чужого движка.** [Chart/Export API](https://openpanel.dev/docs/api/export) и [Track API](https://openpanel.dev/docs/api/track) закрывают и чтение агрегатов, и приём событий с нашего сервера. Панель OpenPanel остаётся внутренней админкой, клиент её не видит.
 - **Удаление по запросу.** Cron находит проекты с истёкшим сроком, удаляет события ClickHouse через `ALTER TABLE … DELETE WHERE project_id IN` и затем записи PostgreSQL ([organization.service.ts](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/modules/organization/organization.service.ts#L709-L798)); мягкое удаление с окном 24 часа.
 - **AGPL сервера — отдельная установка**, наш публичный код под PolyForm остаётся чистым: мы не копируем исходники OpenPanel в свой репозиторий, а эксплуатируем их как сервис. SDK под MIT.
