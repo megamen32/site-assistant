@@ -11,7 +11,27 @@
   </head>
   <body>
     <form id="login">
-      <div class="brand">Site Assistant</div>
+      <div class="brand">
+        <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
+          <ellipse
+            cx="7"
+            cy="9"
+            rx="6"
+            ry="8"
+            fill="none"
+            stroke="#f0c992"
+            transform="rotate(32 7 9)"
+          />
+          <path
+            d="M4.2 3.5v11"
+            stroke="#f0c992"
+            stroke-width="3"
+            stroke-linecap="round"
+            transform="rotate(32 7 9)"
+          />
+        </svg>
+        Site Assistant
+      </div>
       <p class="k">Кабинет владельца</p>
       <label>
         Ключ владельца сервиса
@@ -22,7 +42,27 @@
     <p id="notice" role="status"></p>
     <main hidden>
       <aside class="side">
-        <a class="brand" href="/">Site Assistant</a>
+        <a class="brand" href="/">
+          <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
+            <ellipse
+              cx="7"
+              cy="9"
+              rx="6"
+              ry="8"
+              fill="none"
+              stroke="#f0c992"
+              transform="rotate(32 7 9)"
+            />
+            <path
+              d="M4.2 3.5v11"
+              stroke="#f0c992"
+              stroke-width="3"
+              stroke-linecap="round"
+              transform="rotate(32 7 9)"
+            />
+          </svg>
+          Site Assistant
+        </a>
         <label>
           <span class="meta">Проект</span>
           <select aria-label="Проект" id="project"></select>
@@ -57,77 +97,79 @@
             <div class="kpi">
               <span class="k">Задачи</span>
               <b id="k-tasks">0</b>
-              <small>в журнале</small>
             </div>
             <div class="kpi">
               <span class="k">Решено</span>
               <b id="k-ok">0</b>
-              <small>подтверждено</small>
             </div>
             <div class="kpi">
               <span class="k">Ошибки</span>
               <b id="k-bad">0</b>
-              <small>явные сбои</small>
             </div>
             <div class="kpi">
               <span class="k">Без проверки</span>
               <b id="k-none">0</b>
-              <small>исход неизвестен</small>
             </div>
             <div class="kpi">
               <span class="k">Расход</span>
               <b id="k-usd">$0</b>
-              <small>за период</small>
+            </div>
+          </div>
+          <div class="grid3">
+            <div class="panel">
+              <span class="k">Исходы задач</span>
+              <div class="donut" id="outcomes"></div>
+            </div>
+            <div class="panel">
+              <span class="k">Бюджет токенов</span>
+              <div class="donut" id="gauge"></div>
+              <p id="total"></p>
+            </div>
+            <div class="panel">
+              <span class="k">Задача → помощь → результат</span>
+              <div class="funnel" id="funnel"></div>
             </div>
           </div>
           <div class="panel">
             <div class="row">
-              <span class="k">Бюджет токенов</span>
-              <p id="total"></p>
+              <span class="k">Токены по дням</span>
+              <span class="meta" id="axis"></span>
             </div>
-            <div class="track">
-              <i id="budget"></i>
+            <div class="chart" id="chart"></div>
+            <div class="axis" id="axis"></div>
+          </div>
+          <div class="grid2">
+            <div class="panel">
+              <span class="k">Действия по источникам</span>
+              <div id="sources" class="viz"></div>
+            </div>
+            <div class="panel">
+              <span class="k">Экраны</span>
+              <div id="screens" class="viz"></div>
             </div>
           </div>
-          <div class="panel">
-            <span class="k">Токены по дням</span>
-            <div class="days" id="days"></div>
-          </div>
-          <div class="panel">
-            <span class="k">Действия по источникам</span>
-            <div id="sources"></div>
-          </div>
-          <div class="panel">
+          <div class="panel off">
             <span class="k">Сайт · веб-аналитика</span>
-            <p class="hint">
-              Визиты, источники и воронки придут из OpenPanel. Пока он не подключён, наши отчёты
-              работают независимо.
-            </p>
+            <span class="meta">OpenPanel не подключён</span>
           </div>
         </section>
         <section id="tasks">
           <h2>Задачи</h2>
-          <p class="hint">
-            Последние 100 вызовов модели, сгруппированные по задаче. Нажмите на строку, чтобы
-            увидеть шаги.
-          </p>
           <div class="task head">
             <span class="k">Задача</span>
             <span class="k">Исход</span>
+            <span class="k">Вызовы</span>
             <span class="k">Вызовы и токены</span>
             <span class="k hide-sm">Стоимость</span>
-            <span class="k hide-sm">Последний запрос</span>
           </div>
           <div id="tasklist" role="status" aria-atomic="false"></div>
         </section>
         <section id="spend">
           <h2>Расход</h2>
-          <p class="hint">Использовано и зарезервировано по дням и моделям.</p>
           <div id="usage"></div>
         </section>
         <section id="actions">
           <h2>Действия · 30 дней</h2>
-          <p class="hint">Кто что делал на сайте: человек, агент, виджет.</p>
           <select aria-label="Источник" id="author">
             <option value="">Все источники</option>
             <option value="human">Человек</option>

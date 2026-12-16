@@ -1,4 +1,4 @@
-// Кабинет владельца. Подсчёты над отчётом — чистые функции; запросы, DOM и наблюдатели — в mount().
+// Кабинет владельца. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
 type Call = Readonly<{
   task?: string;
   operation?: string;
@@ -59,6 +59,16 @@ export const LABELS: Readonly<Record<string, string>> = {
   answer: 'Ответ',
   change: 'Изменение',
 };
+export const COLOR: Readonly<Record<string, string>> = {
+  human: '#f0c992',
+  agent: '#c98f5a',
+  widget: '#8fd6ae',
+  unknown: '#6f6b66',
+  verified: '#8fd6ae',
+  failed: '#e0a08a',
+  none: '#4a4742',
+};
+const color = (key: string): string => COLOR[key] ?? COLOR.none ?? '#4a4742';
 export const keyOf = (c: Call) => (c.task && c.task !== 'none' ? c.task : (c.operation ?? ''));
 // Одна задача — все её вызовы модели; первыми идут свежие.
 export const grouped = (
@@ -83,6 +93,64 @@ export const byAuthor = (events: readonly Action[]) => {
   for (const e of events) by[e.author] = (by[e.author] ?? 0) + e.count;
   return Object.entries(by).sort((a, b) => b[1] - a[1]);
 };
+// Что посетитель назвал, чем помогли и что подтвердил сайт — три ступени одной воронки.
+export const funnel = (events: readonly Action[]): readonly (readonly [string, number])[] => [
+  ['Назвали задачу', events.filter((e) => e.kind === 'start').reduce((n, e) => n + e.count, 0)],
+  ['Помощник помог', events.filter((e) => e.author === 'agent').reduce((n, e) => n + e.count, 0)],
+  ['Сайт подтвердил', events.filter((e) => e.kind === 'verified').reduce((n, e) => n + e.count, 0)],
+];
+export const daily = (usage: readonly Usage[]) => {
+  const days = new Map<string, { input: number; output: number }>();
+  for (const u of usage) {
+    const d = days.get(u.day) ?? { input: 0, output: 0 };
+    days.set(u.day, { input: d.input + u.input, output: d.output + u.output });
+  }
+  return [...days.entries()].sort();
+};
+export const screens = (events: readonly Action[], limit = 6) => {
+  const by: Record<string, number> = {};
+  for (const e of events) if (e.screen) by[e.screen] = (by[e.screen] ?? 0) + e.count;
+  return Object.entries(by)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit);
+};
+const plural = (n: number, one: string, few: string, many: string) => {
+  const ten = n % 10,
+    hundred = n % 100;
+  return ten === 1 && hundred !== 11
+    ? one
+    : ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)
+      ? few
+      : many;
+};
+export const callsText = (n: number) => `${n} ${plural(n, 'вызов', 'вызова', 'вызовов')}`;
+
+// Фигуры: кольцо долей, мини-таймлайн вызовов задачи.
+export const ring = (parts: readonly (readonly [number, string])[], min = 0) => {
+  const r = 44,
+    c = 2 * Math.PI * r,
+    total = parts.reduce((n, [v]) => n + v, 0) || 1;
+  let at = 0;
+  const arcs = parts.map(([v, color]) => {
+    const len = v === 0 ? 0 : Math.max(min, (v / total) * c);
+    const arc = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${color}" stroke-width="9" stroke-dasharray="${len - 1} ${c - len + 1}" stroke-dashoffset="${-at}" transform="rotate(-90 60 60)"/>`;
+    at += len;
+    return arc;
+  });
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle r="44" cx="60" cy="60" fill="none" stroke="#1c1c1c" stroke-width="9"/>${arcs.join('')}</svg>`;
+};
+export const dots = (calls: readonly Call[]) => {
+  const w = 96,
+    h = 20,
+    step = w / Math.max(1, calls.length);
+  return `<svg width="${w}" height="${h}" style="display:block" viewBox="0 0 ${w} ${h}" aria-hidden="true">${calls
+    .map((c, i) => {
+      const r = (2.5 + Math.min(4.5, Math.log2((c.ms || 1) / 150 + 1))).toFixed(1);
+      const fill = c.status && c.status < 400 ? color('verified') : color('failed');
+      return `<circle cx="${(w - step / 2 - i * step).toFixed(1)}" cy="${h / 2}" r="${r}" fill="${fill}"/>`;
+    })
+    .join('')}</svg>`;
+};
 
 const el = <T extends HTMLElement>(selector: string): T => {
   const node = document.querySelector<T>(selector);
@@ -96,14 +164,10 @@ const node = (tag: string, className: string, content: string): HTMLElement => {
   n.textContent = content;
   return n;
 };
-const fill = (percent: number) => {
-  const track = document.createElement('div');
-  track.className = 'track';
-  const bar = document.createElement('i');
-  bar.style.width = percent + '%';
-  track.append(bar);
-  return track;
-};
+const legend = (items: readonly (readonly [string, number, string])[]) =>
+  `<ul class="legend">${items
+    .map(([name, n, color]) => `<li><i style="background:${color}"></i>${name}<b>${n}</b></li>`)
+    .join('')}</ul>`;
 
 function table(target: string, cols: readonly string[], rows: readonly (string | number)[][]) {
   const t = document.createElement('table');
@@ -124,49 +188,72 @@ function overview(report: Report, monthly: number) {
   const rows = grouped(report.trace);
   const count = (outcome: string) =>
     rows.filter(([, calls]) => calls[0]?.outcome === outcome).length;
+  const unknown = rows.length - count('verified') - count('failed');
   text('#k-tasks', String(rows.length));
   text('#k-ok', String(count('verified')));
   text('#k-bad', String(count('failed')));
-  text('#k-none', String(rows.length - count('verified') - count('failed')));
+  text('#k-none', String(unknown));
   text('#k-usd', usd(report.usage.reduce((n, u) => n + u.micro_usd, 0)));
-  const used = budget(report.usage);
+  el('#outcomes').innerHTML =
+    ring([
+      [count('verified'), color('verified')],
+      [count('failed'), color('failed')],
+      [unknown, color('none')],
+    ]) +
+    `<div class="center"><b>${rows.length}</b><small>задач</small></div>` +
+    legend([
+      ['Проверено', count('verified'), color('verified')],
+      ['Ошибка', count('failed'), color('failed')],
+      ['Без проверки', unknown, color('none')],
+    ]);
+  const used = budget(report.usage),
+    pct = Math.min(100, (used / Math.max(1, monthly)) * 100);
   text('#total', `${used} из ${monthly} токенов`);
-  const pct = Math.min(100, (used / Math.max(1, monthly)) * 100);
-  el('#budget').style.width = (used > 0 ? Math.max(0.6, pct) : 0) + '%';
-  const days = el('#days');
-  days.replaceChildren();
-  const top = Math.max(1, ...report.usage.map((u) => u.budget_used));
-  for (const u of report.usage) {
-    const bar = document.createElement('i');
-    bar.style.height = Math.max(3, (u.budget_used / top) * 100) + '%';
-    bar.title = `${u.day} · ${u.model} · ${u.budget_used} токенов`;
-    days.append(bar);
-  }
-  const sources = el('#sources');
-  sources.replaceChildren();
-  const total = report.events.reduce((n, e) => n + e.count, 0);
-  for (const [author, n] of byAuthor(report.events)) {
-    const row = node('div', 'src', '');
-    row.append(
-      node('span', '', LABELS[author] ?? author),
-      fill((n / Math.max(1, total)) * 100),
-      node('b', '', String(n)),
-    );
-    sources.append(row);
-  }
-  if (!total) sources.textContent = 'Пока нет действий.';
+  el('#gauge').innerHTML =
+    ring(
+      [
+        [used, '#f0c992'],
+        [Math.max(0, monthly - used), '#2a2620'],
+      ],
+      used > 0 ? 3 : 0,
+    ) +
+    `<div class="center"><b>${pct < 1 ? pct.toFixed(2) : pct.toFixed(0)}%</b><small>бюджета</small></div>`;
+  const stages = funnel(report.events),
+    top = Math.max(1, ...stages.map(([, n]) => n));
+  el('#funnel').innerHTML = stages
+    .map(
+      ([name, n], i) =>
+        `<div class="stage"><span>${name}</span><i style="width:${Math.max(4, (n / top) * 100)}%;opacity:${1 - i * 0.18}"></i><b>${n}</b></div>`,
+    )
+    .join('');
+  const days = daily(report.usage),
+    peak = Math.max(1, ...days.map(([, d]) => d.input + d.output));
+  el('#chart').innerHTML = days
+    .map(([, d]) => {
+      const column = `<i style="height:${(d.input / peak) * 100}%"></i><i style="height:${(d.output / peak) * 100}%;opacity:.55"></i>`;
+      return `<div class="col" title="вход ${d.input} · выход ${d.output}">${column}</div>`;
+    })
+    .join('');
+  el('#chart').classList.toggle('sparse', days.length < 12);
+  text(
+    '#axis',
+    `${days[0]?.[0].slice(5) ?? ''} — ${days.at(-1)?.[0].slice(5) ?? ''} · вход и выход`,
+  );
+  const total = report.events.reduce((n, e) => n + e.count, 0),
+    authors = byAuthor(report.events);
+  el('#sources').innerHTML = `<div class="stack">${authors
+    .map(
+      ([a, n]) => `<i style="width:${(n / Math.max(1, total)) * 100}%;background:${color(a)}"></i>`,
+    )
+    .join('')}</div>${legend(authors.map(([a, n]) => [LABELS[a] ?? a, n, color(a)]))}`;
+  const peakScreen = Math.max(1, ...screens(report.events).map(([, n]) => n));
+  el('#screens').innerHTML = screens(report.events)
+    .map(
+      ([screen, n]) =>
+        `<div class="row"><span>${screen}</span><div class="track"><i style="width:${(n / peakScreen) * 100}%"></i></div><b>${n}</b></div>`,
+    )
+    .join('');
 }
-
-const plural = (n: number, one: string, few: string, many: string) => {
-  const ten = n % 10,
-    hundred = n % 100;
-  return ten === 1 && hundred !== 11
-    ? one
-    : ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)
-      ? few
-      : many;
-};
-export const callsText = (n: number) => `${n} ${plural(n, 'вызов', 'вызова', 'вызовов')}`;
 
 function tasks(report: Report) {
   const wrap = el('#tasklist');
@@ -180,12 +267,14 @@ function tasks(report: Report) {
     row.dataset.task = key;
     const name = node('span', 'name', `Задача · ${when(first.at)}`);
     name.append(node('small', '', first.operation ?? first.model ?? ''));
+    const timeline = node('span', 'timeline', '');
+    timeline.innerHTML = dots(calls);
     row.append(
       name,
       node('span', `badge ${outcomeKind(first.outcome)}`, outcomeLabel(first.outcome)),
+      timeline,
       node('span', 'num', `${callsText(calls.length)} · ${tokens}`),
       node('span', 'num hide-sm', cost),
-      node('span', 'when hide-sm', when(first.at)),
     );
     const steps = document.createElement('details');
     steps.className = 'steps';
