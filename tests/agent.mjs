@@ -36,13 +36,20 @@ try {
   await page.goto('https://probe.invalid/');
   const box = page.getByRole('checkbox', { name: 'Доставка' });
   assert.equal(await box.isChecked(), false);
+  await box.evaluate((input) => {
+    input.addEventListener('change', () => {
+      input.dataset.changes = String(Number(input.dataset.changes || 0) + 1);
+    });
+  });
   await page.click('#launcher');
   await page.fill('#goal', 'Включи доставку');
   await page.click('#send');
   await page.waitForSelector('#send:enabled', { timeout: 120000 });
   assert.equal(await page.innerText('#status'), 'Проверено');
   assert.equal(await box.isChecked(), true);
-  console.log(JSON.stringify({ checked: await box.isChecked() }));
+  const changes = Number(await box.getAttribute('data-changes'));
+  assert.equal(changes, 1);
+  console.log(JSON.stringify({ checked: await box.isChecked(), changes }));
 } finally {
   await browser.close();
 }

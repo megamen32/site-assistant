@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090909" />
+    <title>Что нужно вашим посетителям? · Site Assistant</title>
+    <meta
+      name="description"
+      content="От слов клиента до результата на сайте. Разберите три похожих визита и попробуйте помощника в действии."
+    />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/landing.css" />
+    <script defer src="/landing.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#top">Site Assistant</a>
+      <nav aria-label="Разделы">
+        <a href="#difference">Сравнение</a>
+        <a href="#cases">Примеры</a>
+      </nav>
+      <a href="#practice" class="demo">
+        Открыть демо
+        <span>↓</span>
+      </a>
+    </header>
+    <main id="top">
+      <section class="hero">
+        <div class="intro">
+          <div class="label">
+            <i></i>
+            Аналитика запросов на сайте
+          </div>
+          <h1>
+            Клиент ушёл.
+            <br />
+            Что ему было
+            <br />
+            <em>нужно?</em>
+          </h1>
+          <p>
+            Один скачал счёт после подсказки. Другому не хватило прав. Третий передумал. Все трое
+            вышли с одной страницы. Как понять, что на ней менять?
+          </p>
+          <a class="cta" href="#cases">
+            Разобрать три визита
+            <span>↓</span>
+          </a>
+        </div>
+        <figure>
+          <div id="lens"></div>
+          <figcaption class="label">
+            Действия
+            <b></b>
+            Слова клиента
+            <b></b>
+            Результат
+          </figcaption>
+        </figure>
+      </section>
+      <section id="difference" class="spread">
+        <div>
+          <div class="label">01 &nbsp; / &nbsp; Сравнение</div>
+          <h2>
+            Что видно
+            <br />
+            <em>за кликом?</em>
+          </h2>
+        </div>
+        <dl>
+          <dt>Веб-аналитика</dt>
+          <dd>
+            Метрика, OpenPanel и Rybbit показывают путь посетителя и достижение настроенных целей.
+            Но открытая страница счетов ещё не говорит, какой документ он искал.
+          </dd>
+          <dt>Чат и опросы</dt>
+          <dd>
+            Дают слово клиенту. Некоторые сервисы уже выделяют несколько просьб в разговоре. Вопрос
+            можно закрыть и потому, что клиент передумал.
+          </dd>
+          <dt>Что мы предлагаем</dt>
+          <dd>
+            Взять каждую просьбу отдельно и найти ответ у самого сайта. Выдал ли он именно этот
+            счёт? Кто справился сам? Где потребовалась помощь? Без подтверждения исход остаётся
+            неизвестным.
+          </dd>
+        </dl>
+      </section>
+      <section id="cases">
+        <div class="label">02 &nbsp; / &nbsp; Интерактивный пример · вымышленные визиты</div>
+        <h2>
+          Один маршрут.
+          <em>Три истории.</em>
+        </h2>
+        <div class="route">
+          Кабинет
+          <b></b>
+          Документы
+          <b></b>
+          Выход
+        </div>
+        <div class="choices" role="group" aria-label="Выберите визит">
+          <button aria-pressed="true">Визит 01</button>
+          <button aria-pressed="false">Визит 02</button>
+          <button aria-pressed="false">Визит 03</button>
+        </div>
+        <article role="status" aria-atomic="true">
+          <blockquote></blockquote>
+          <div class="spread">
+            <div>
+              <div class="label">Чем закончился визит</div>
+              <p></p>
+            </div>
+            <div>
+              <div class="label">Что изменить</div>
+              <p></p>
+            </div>
+          </div>
+        </article>
+      </section>
+      <section id="practice">
+        <div class="label">03 &nbsp; / &nbsp; Помощник в действии</div>
+        <h2>
+          Одна просьба.
+          <em>Три поля.</em>
+        </h2>
+        <iframe
+          id="trial"
+          src="/landing/demo"
+          title="Пример работы и самостоятельный запуск помощника"
+          style="width: 100%; border: 0; display: block; height: 410px"
+        ></iframe>
+      </section>
+      <section class="spread" id="products">
+        <div>
+          <div class="label">04 &nbsp; / &nbsp; Site Assistant</div>
+          <h2>
+            Помочь сейчас.
+            <br />
+            <em>Упростить потом.</em>
+          </h2>
+        </div>
+        <div>
+          <h3>
+            Помощник
+            <small>Доступно в демо</small>
+          </h3>
+          <p>
+            Объяснит шаг, покажет нужную кнопку или заполнит форму в текущей вкладке. Посетитель
+            может остановить его в любой момент. Для установки достаточно одного тега на сайте.
+          </p>
+          <h3>
+            Аналитика запросов
+            <small>Прототип</small>
+          </h3>
+          <p>
+            Замысел отдельного продукта: сопоставить просьбы из чата или опроса с результатами на
+            сайте. После изменения страницы проверить, стали ли люди чаще справляться сами.
+            Подключать помощника для этого необязательно.
+          </p>
+          <a class="cta" href="/">
+            Попробовать помощника
+            <span>↗</span>
+          </a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#top">Site Assistant</a>
+      <a href="https://github.com/megamen32/site-assistant/blob/main/docs/intent-research.md">
+        Исследование и источники ↗
+      </a>
+    </footer>
+  </body>
+</html>

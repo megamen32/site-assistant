@@ -13,7 +13,13 @@ declare const driver: {
 export const connectPage = (project: string) =>
   driver.connect({ version: 1, document, sessionId: `site-assistant:${project}`, tabId: 1 });
 
-export type Target = Readonly<{ node: Control; el: HTMLElement; selector: string; initial: Value }>;
+export type Target = Readonly<{
+  node: Control;
+  el: HTMLElement;
+  selector: string;
+  initial: Value;
+  group?: string;
+}>;
 
 const label = (el: Element) =>
   'labels' in el &&
@@ -75,7 +81,7 @@ function stateOf(el: HTMLElement, role: Role): Value {
     case 'check':
       return el instanceof HTMLInputElement
         ? el.checked
-        : el.getAttribute('aria-checked') === 'true';
+        : (el.getAttribute('aria-checked') ?? el.getAttribute('aria-pressed')) === 'true';
     case 'select':
       return el instanceof HTMLSelectElement ? (el.selectedOptions[0]?.label ?? null) : null;
     case 'text':
@@ -97,9 +103,12 @@ function target(selector: string, id: number): Target | null {
     el.matches(':disabled,[readonly],[aria-readonly=true]')
   )
     return null;
-  const role = roles.find(([, s]) => el.matches(s))?.[0];
+  const group = el.matches('button[type=button][aria-pressed=false]:not([aria-checked])')
+    ? el.dataset.saGroup?.trim()
+    : undefined;
+  const role = group ? 'check' : roles.find(([, s]) => el.matches(s))?.[0];
   if (!role) return null;
-  const name = nameOf(el, role);
+  const name = nameOf(el, group ? 'button' : role);
   if (!name) return null;
   const initial = stateOf(el, role);
   const options =
@@ -116,16 +125,18 @@ function target(selector: string, id: number): Target | null {
     checked: typeof initial === 'boolean' ? initial : undefined,
     options,
   };
-  return { node, el, selector, initial };
+  return { node, el, selector, initial, group };
 }
 
-export function observe(): ReadonlyMap<number, Target> {
+export function observe(limit = 120, selection?: WeakSet<Element>): ReadonlyMap<number, Target> {
   const result = new Map<number, Target>();
   for (const entry of driver.snapshot(document).nodes) {
     if (entry.disabled) continue;
     const item = target(entry.selector, result.size + 1);
+    if (selection && item && !selection.has(item.el) && (item.group || item.el.closest('article')))
+      continue;
     if (item) result.set(item.node.id, item);
-    if (result.size === 120) break;
+    if (result.size === limit) break;
   }
   return result;
 }
@@ -141,6 +152,7 @@ export function recheck(t: Target, address: string) {
     !next ||
     next.el !== t.el ||
     next.initial !== t.initial ||
+    next.group !== t.group ||
     next.node.name !== t.node.name ||
     next.node.role !== t.node.role ||
     !t.el.getClientRects().length
@@ -157,7 +169,7 @@ export function recheck(t: Target, address: string) {
 }
 
 export function point(el: HTMLElement) {
-  el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  el.scrollIntoView({ block: el.dataset.saGroup ? 'center' : 'nearest', behavior: 'instant' });
   const box = el.getBoundingClientRect();
   const x = (Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2;
   const y = (Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2;

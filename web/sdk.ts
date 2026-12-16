@@ -20,6 +20,7 @@ import {
   type Target,
 } from './controls';
 import type { Scope } from '../vendor/contract';
+import { expandSelection, selectionGroups, validateSteps } from './groups';
 import template from './widget.html';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -34,7 +35,7 @@ async function install(script: HTMLScriptElement, project: string) {
   if (document.querySelector('site-assistant-widget')) return;
   const url = new URL(`/v1/${project}/`, script.src);
   const api = connect(url);
-  const session = storage(`sa:${url.origin}:${project}`);
+  const session = storage(script.dataset.storage === 'off' ? null : `sa:${url.origin}:${project}`);
   const mount = document.createElement('site-assistant-widget');
   const root = mount.attachShadow({ mode: 'open' });
   document.body.append(mount);
@@ -44,6 +45,12 @@ async function install(script: HTMLScriptElement, project: string) {
     return;
   }
   const confirmClicks = config.confirm;
+  const modelId = config.agent;
+  const agentUrl = new URL(
+    new URL(script.src).pathname === '/dev.js' ? '/dev-agent.js' : '/agent.js',
+    url,
+  );
+  let chat: ReturnType<typeof import('./agent').conversation> | undefined;
   const page = connectPage(project);
   const limit = config.steps;
   const metrics = analytics(
@@ -70,6 +77,10 @@ async function install(script: HTMLScriptElement, project: string) {
   let active: Run | null = null;
   let guide: Guide | null = null;
   let issuing: Element | null = null;
+  let selection: WeakSet<Element> | undefined;
+  const resetSelection = () => {
+    selection = undefined;
+  };
 
   function say(text: string, who = 'assistant') {
     const line = document.createElement('div');
@@ -79,6 +90,7 @@ async function install(script: HTMLScriptElement, project: string) {
     feed.scrollTop = feed.scrollHeight;
   }
   function setOpen(on: boolean) {
+    if (!on) resetSelection();
     part('#panel').hidden = !on;
     launcher.hidden = on;
     (on ? goal : launcher).focus();
@@ -87,6 +99,7 @@ async function install(script: HTMLScriptElement, project: string) {
     part('#status').textContent = text;
   }
   function busy(running: boolean) {
+    if (!running) part('#panel').classList.remove('acting');
     send.disabled = running;
     mode.disabled = running;
     part('#stop').hidden = !running;
@@ -106,6 +119,8 @@ async function install(script: HTMLScriptElement, project: string) {
   }
   function human(e: Event) {
     if (e.composedPath().includes(mount) || !(e.target instanceof Element)) return;
+    if (e.isTrusted && !issuing) resetSelection();
+    if (e.type === 'wheel') return;
     const el = e.target.closest(
       'button,input,select,textarea,summary,a,[role=button],[role=checkbox],[data-sa-id]',
     );
@@ -125,9 +140,9 @@ async function install(script: HTMLScriptElement, project: string) {
   function assertRunning(run: Run) {
     if (active !== run || !mount.isConnected || document.hidden) throw Error('Остановлено');
   }
-  function waitHuman(run: Run, t: Target, { value }: Step, guided: boolean) {
+  function waitHuman(run: Run, t: Target, { value }: Step, guided: boolean, prompt?: string) {
     question.hidden = false;
-    part('#prompt').textContent = promptFor(t.node, value, guided);
+    part('#prompt').textContent = prompt ?? promptFor(t.node, value, guided);
     yes.hidden = guided;
     return new Promise<void>((resolve, reject) => {
       const { signal } = run.controller;
@@ -157,6 +172,7 @@ async function install(script: HTMLScriptElement, project: string) {
     address: string,
     more: boolean,
     scope: Scope,
+    confirmed: boolean,
   ) {
     const { el, node, initial } = t;
     const { value } = step;
@@ -179,10 +195,11 @@ async function install(script: HTMLScriptElement, project: string) {
       throw Error('Для смены варианта выберите другой ответ.');
     const navigates = node.role === 'link' || node.role === 'button';
     const click = navigates || node.role === 'check';
+    part('#panel').classList.toggle('acting', !!t.group);
     point(el);
     status(node.name);
     if (decision === 'guide') return waitHuman(run, t, step, true);
-    if (decision === 'confirm') await waitHuman(run, t, step, false);
+    if (decision === 'confirm' || (t.group && !confirmed)) await waitHuman(run, t, step, false);
     await delay(370);
     assertRunning(run);
     recheck(t, address);
@@ -193,7 +210,9 @@ async function install(script: HTMLScriptElement, project: string) {
       );
     issuing = el;
     try {
-      const result = await apply(page, scope, `${task.task}:${task.done.length}`, t, value);
+      // Other catalog entries can change while the model runs. The exact field was rechecked above.
+      const current = node.role === 'text' || t.group ? page.snapshot() : scope;
+      const result = await apply(page, current, `${task.task}:${task.done.length}`, t, value);
       if (result.replayed || result.status === 'unknown') {
         say('Проверьте результат на сайте. Повторять действие не буду.');
         return stop('Требуется проверка', 'unknown');
@@ -217,46 +236,93 @@ async function install(script: HTMLScriptElement, project: string) {
     const run = { task: initial.task, controller: new AbortController() };
     active = run;
     busy(true);
+    part('#usage').textContent = '';
     say(initial.goal, 'user');
     if (!initial.done.length) metrics.event('start', 'widget', run.task);
     let task = initial;
     const edits: { target: Target; step: Step }[] = [];
+    let clicked = false;
     try {
       while (task.done.length < limit) {
         status('Читаю страницу…');
         const address = location.href,
-          targets = observe();
+          targets = observe(modelId ? 200 : 120, selection);
+        const groups = selectionGroups(targets);
         const scope = page.snapshot();
         const nodes = [...targets.values()].map((t) => t.node);
-        const plan = await api.plan(task, nodes, run.controller.signal);
-        assertRunning(run);
-        part('#usage').textContent = plan.tokens !== null ? `${plan.tokens} токенов за запрос` : '';
-        if (!plan.steps.length) {
-          say(plan.message);
-          stop('Ответ получен', 'answer');
-          return;
-        }
-        if (task.mode === 'explain' || task.done.length + plan.steps.length > limit)
-          throw Error('Недопустимый план действий');
-        let clicked = false;
-        for (const step of plan.steps) {
+        const execute = async (plan: Step[], more = false) => {
+          const steps = validateSteps(targets, expandSelection(groups, plan));
+          if (task.mode === 'explain' || task.done.length + steps.length > limit)
+            throw Error(
+              `Запрошено действий: ${steps.length}. Доступно: ${limit - task.done.length}. Сузьте выбор.`,
+            );
+          const first = targets.get(steps[0]?.id ?? -1);
+          const batch =
+            first?.group &&
+            task.mode === 'do' &&
+            steps.every((s) => targets.get(s.id)?.group === first.group);
+          if (batch && first) {
+            // Scrolling can load the next page. Keep follow-ups on the original list until the visitor moves on.
+            selection = new WeakSet([...targets.values()].map((t) => t.el));
+            status('Жду подтверждения');
+            const label =
+              typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
+                ? first.group
+                : steps.map((s) => targets.get(s.id)?.node.name).join('; ');
+            await waitHuman(run, first, steps[0]!, false, `${label} — добавить ${steps.length}?`);
+          }
+          for (const step of steps) {
+            assertRunning(run);
+            const target = targets.get(step.id);
+            if (!target) throw Error('Цель больше не доступна.');
+            const { role, name } = target.node;
+            const navigates = role === 'link' || role === 'button';
+            if (navigates && task.done.includes(name))
+              throw Error('Повторное нажатие отменено. Проверьте результат.');
+            const current = step === steps[0] ? scope : page.snapshot();
+            await perform(run, task, target, step, address, more, current, !!batch);
+            assertRunning(run);
+            if (navigates) clicked = true;
+            else edits.push({ target, step });
+            task = { ...task, done: [...task.done, name] };
+            say(`${navigates ? 'Нажатие' : '✓'} ${name}`, 'step');
+          }
+          session.remove(':resume');
+          if (batch) return `Verified: ${first?.group}, ${steps.length} selected.`;
+          return clicked ? 'Click sent; outcome unknown.' : `Checked ${edits.length} fields.`;
+        };
+        if (modelId) {
+          const agent: typeof import('./agent') = await import(agentUrl.href);
           assertRunning(run);
-          const target = targets.get(step.id);
-          if (!target) throw Error('Цель больше не доступна.');
-          const { role, name } = target.node;
-          const navigates = role === 'link' || role === 'button';
-          if (navigates && task.done.includes(name))
-            throw Error('Повторное нажатие отменено. Проверьте результат.');
-          const current = step === plan.steps[0] ? scope : page.snapshot();
-          await perform(run, task, target, step, address, plan.more, current);
+          chat ??= agent.conversation(url, modelId, limit);
+          const answer = await chat({
+            task,
+            signal: run.controller.signal,
+            controls: nodes,
+            groups,
+            execute,
+          });
           assertRunning(run);
-          if (navigates) clicked = true;
-          else edits.push({ target, step });
-          task = { ...task, done: [...task.done, name] };
-          say(`${navigates ? 'Нажатие' : '✓'} ${name}`, 'step');
+          part('#usage').textContent =
+            answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
+          if (!clicked && !edits.length) {
+            say(answer.text);
+            stop('Ответ получен', 'answer');
+            return;
+          }
+        } else {
+          const plan = await api.plan(task, nodes, run.controller.signal);
+          assertRunning(run);
+          part('#usage').textContent =
+            plan.tokens !== null ? `${plan.tokens} токенов за запрос` : '';
+          if (!plan.steps.length) {
+            say(plan.message);
+            stop('Ответ получен', 'answer');
+            return;
+          }
+          await execute(plan.steps, plan.more);
+          if (plan.more) continue;
         }
-        session.remove(':resume');
-        if (plan.more) continue;
         const result = outcome({
           clicked,
           checks: edits.map(({ target, step }) => matches(target, step.value)),
@@ -266,7 +332,11 @@ async function install(script: HTMLScriptElement, project: string) {
           say('Нажатие отправлено. Проверьте результат на сайте.');
           stop('Требуется проверка', result);
         } else {
-          say('Проверил состояние полей на странице.');
+          say(
+            edits.some((e) => e.target.group)
+              ? `Проверено на странице: ${edits.length} из ${edits.length}.`
+              : 'Проверил состояние полей на странице.',
+          );
           stop('Проверено', result);
         }
         return;
@@ -303,7 +373,7 @@ async function install(script: HTMLScriptElement, project: string) {
       form.requestSubmit();
     }
   });
-  for (const type of ['pointerdown', 'keydown', 'click', 'input', 'change'])
+  for (const type of ['pointerdown', 'keydown', 'click', 'input', 'change', 'wheel'])
     document.addEventListener(type, human, true);
   const saved = resume(session.get(':resume'), Date.now());
   session.remove(':resume');
@@ -316,5 +386,8 @@ async function install(script: HTMLScriptElement, project: string) {
 const script = document.currentScript;
 if (script instanceof HTMLScriptElement) {
   const project = script.dataset.project;
-  if (project && /^[\w-]{1,64}$/.test(project)) void install(script, project);
+  if (project && /^[\w-]{1,64}$/.test(project))
+    void install(script, project).then(() =>
+      script.dispatchEvent(new Event('site-assistant:installed')),
+    );
 }

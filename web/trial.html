@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Помощник в действии</title>
+    <script defer src="/trial.js"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        background: #090909;
+        color: #f6f3eb;
+        font:
+          16px/1.45 Arial,
+          sans-serif;
+        --gold: #f0c992;
+        accent-color: var(--gold);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 1.75rem 0 3px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4%;
+        align-items: center;
+      }
+      #editor {
+        position: relative;
+        padding: clamp(20px, 3vw, 42px);
+        border: 1px solid #494134;
+        border-radius: 20px;
+        background: linear-gradient(130deg, #1d1b18, #101010 75%);
+      }
+      #pointer {
+        position: absolute;
+        left: 0;
+        top: 0;
+        filter: drop-shadow(0 0 9px #edba7688);
+        transition: transform 0.47s ease-in-out;
+        pointer-events: none;
+      }
+      #pointer[hidden] {
+        display: none;
+      }
+      label {
+        display: block;
+        color: #ccc6bc;
+        font-size: 0.95rem;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      input:not([type='checkbox']),
+      select {
+        background: #0b0b0b;
+        border: 1px solid #45423c;
+        border-radius: 9px;
+        width: 100%;
+        padding: 0.75rem;
+        margin: 0.5rem 0 1.25rem;
+      }
+      input[type='checkbox'] {
+        width: 19px;
+        height: 19px;
+        vertical-align: middle;
+        margin: 0 0.45rem 0 0;
+      }
+      small {
+        display: block;
+        color: var(--gold);
+        font: 0.75rem/1.5 monospace;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        margin-bottom: 1.5rem;
+      }
+      blockquote {
+        margin: 0;
+        font:
+          clamp(1.4rem, 2.4vw, 2.25rem)/1.2 Georgia,
+          serif;
+        letter-spacing: -0.02em;
+        text-wrap: pretty;
+      }
+      #caption {
+        color: var(--gold);
+        min-height: 1.5em;
+        margin: 1.4rem 0;
+      }
+      button {
+        padding: 0.78rem 1.15rem;
+        border-radius: 2rem;
+        color: #f6f3eb;
+        background: none;
+        border: 1px solid #514b43;
+        cursor: pointer;
+      }
+      #live {
+        border-color: transparent;
+        background: var(--gold);
+        color: #171410;
+        font-weight: bold;
+      }
+      button:hover {
+        border-color: #fff;
+      }
+      button:focus-visible {
+        outline: 2px solid white;
+        outline-offset: 2px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+      }
+      #example,
+      site-assistant-widget {
+        min-width: 0;
+      }
+      @media (max-width: 740px) {
+        body {
+          grid-template-columns: 1fr;
+          gap: 20px;
+          padding-top: 1rem;
+        }
+        #editor {
+          padding: 18px;
+        }
+        input:not([type='checkbox']),
+        select {
+          padding: 0.55rem;
+          margin: 0.25rem 0 0.75rem;
+        }
+        small {
+          margin-bottom: 0.75rem;
+        }
+        #caption {
+          margin: 1rem 0;
+        }
+        button {
+          font-size: 0.875rem;
+          padding: 0.7rem 0.85rem;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #pointer {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="editor" inert>
+      <small>Учебная форма · без сохранения</small>
+      <label for="title">Название сценария</label>
+      <input id="title" autocomplete="off" />
+      <label for="level">Сложность</label>
+      <select id="level">
+        <option>Начальная</option>
+        <option>Средняя</option>
+        <option>Высокая</option>
+      </select>
+      <label>
+        <input id="criterion" type="checkbox" />
+        Базовый анализ разговора
+      </label>
+      <span id="pointer" hidden aria-hidden="true">
+        <svg width="28" height="32" viewBox="0 0 28 32">
+          <path
+            d="M2 2L25 17 15 18 11 28Z"
+            fill="#f0c992"
+            stroke="#fff6df"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </span>
+    </div>
+    <div id="example" data-sa-private>
+      <small>Готовая анимация · без вызова модели</small>
+      <blockquote>
+        Назови сценарий «Продажа CRM». Выбери среднюю сложность и включи базовый анализ разговора.
+        Не сохраняй.
+      </blockquote>
+      <p id="caption" role="status"></p>
+      <nav>
+        <button id="live">Попробуйте сами</button>
+        <button id="replay">Ещё раз</button>
+      </nav>
+    </div>
+  </body>
+</html>

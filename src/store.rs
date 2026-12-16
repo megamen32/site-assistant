@@ -173,6 +173,7 @@ mod tests {
         p.monthly = 100;
         p.per_task = 80;
         let provider = Provider {
+            agent_output: None,
             model: "test".into(),
             url: String::new(),
             key_env: String::new(),

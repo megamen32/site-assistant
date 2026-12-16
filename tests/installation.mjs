@@ -3,6 +3,10 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
+import { checkLanding } from './landing.mjs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const listen = async (handler) => {
   const server = createServer(handler).listen(0, '127.0.0.1');
@@ -10,15 +14,60 @@ const listen = async (handler) => {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 };
 const prompts = [];
+const calls = [];
 const provider = await listen(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
-  const { messages, model } = JSON.parse(body);
+  const { messages, model, tools } = JSON.parse(body);
+  if (model === 'local/test') {
+    calls.push({ messages, tools, auth: req.headers.authorization });
+    const goal = messages.at(-1).content;
+    if (goal === 'Лимит поставщика') return res.writeHead(429).end();
+    const invalid = goal === 'Некорректный инструмент';
+    const type = goal === 'Введи Казань';
+    const batch = goal === 'Все рюкзаки в избранное';
+    const change = goal === 'Включи доставку' || invalid || type || batch;
+    const message = change
+      ? {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: 'one',
+              type: 'function',
+              function: {
+                name: 'act',
+                arguments: JSON.stringify({
+                  steps: batch
+                    ? [{ id: 201 }]
+                    : [type ? { id: 2, value: 'Казань' } : { id: invalid ? -1 : 3, value: true }],
+                }),
+              },
+            },
+          ],
+        }
+      : {
+          role: 'assistant',
+          content: messages.at(-1).role === 'tool' ? '' : 'local/test',
+          reasoning: 'internal-only',
+        };
+    res.setHeader('content-type', 'application/json');
+    res.end(
+      JSON.stringify({
+        model,
+        choices: [{ index: 0, message, finish_reason: change ? 'tool_calls' : 'stop' }],
+        usage: { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 },
+      }),
+    );
+    return;
+  }
   const q = JSON.parse(messages[1].content);
-  prompts.push({ model, ...q });
+  const trial = q.controls.some((n) => n.name === 'Название сценария');
+  if (!trial) prompts.push({ model, ...q });
   const step = (name, value) => ({ id: q.controls.find((n) => n.name === name)?.id, value });
-  const plan =
-    q.mode === 'explain'
+  const plan = trial
+    ? { steps: [step('Название сценария', 'Продление')] }
+    : q.mode === 'explain'
       ? { message: 'Выберите «Город».' }
       : q.request === 'next' && !q.completed.length
         ? { steps: [step('Далее')], more: true }
@@ -51,6 +100,7 @@ const site = await listen((req, res) => {
     <button>Записать</button></form>${snippet}</body>`);
 });
 const token = crypto.randomUUID();
+const dev = await mkdtemp(join(tmpdir(), 'byok-'));
 const service = spawn(process.env.BIN || 'target/debug/site-assistant', [], {
   env: {
     ...process.env,
@@ -58,9 +108,12 @@ const service = spawn(process.env.BIN || 'target/debug/site-assistant', [], {
     SITE_ORIGIN: 'https://demo.invalid',
     DB_PATH: ':memory:',
     ADMIN_TOKEN: token,
+    DEV_DIR: dev,
+    TEST_PROVIDER_KEY: token,
     PROVIDERS: JSON.stringify(
-      ['first', 'second'].map((model) => ({
+      ['first', 'second', 'local/test'].map((model) => ({
         model,
+        ...(model === 'local/test' ? { key_env: 'TEST_PROVIDER_KEY', agent_output: 1024 } : {}),
         url: provider.origin,
         input: 1000,
         output: 2000,
@@ -77,6 +130,15 @@ try {
     executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome',
     chromiumSandbox: process.env.CI !== 'true',
   });
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const { projects } = await (await fetch(`${base}/admin/projects`, { headers })).json();
+  const demo = await fetch(`${base}/admin/projects/demo`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ ...projects.demo, origin: base }),
+  });
+  assert.ok(demo.ok);
+  await checkLanding(browser, base);
   const owner = await browser.newPage();
   owner.setDefaultTimeout(5000);
   await owner.goto(base + '/admin');
@@ -221,12 +283,117 @@ try {
   assert.equal(await city.inputValue(), 'Самостоятельно');
   assert.deepEqual(errors, []);
   assert.equal(writes, 0);
-  console.log(
-    'PASS: new project, one cross-origin tag, second profile, privacy, three modes, stop, takeover, navigation, attribution, budget and disable',
+  for (const project of ['shop', 'shop-dev']) {
+    const saved = await fetch(`${base}/admin/projects/${project}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...projects.demo,
+        name: project,
+        origin: site.origin,
+        model: 'local/test',
+      }),
+    });
+    assert.ok(saved.ok);
+  }
+  snippet = `<script src="${base}/widget.js" data-project="shop" data-dev-project="shop-dev"></script>`;
+  const production = await fetch(base + '/v1.js').then((r) => r.text());
+  await writeFile(join(dev, 'v1.js'), production + '\nwindow.devLoaded=true;');
+  await writeFile(join(dev, 'agent.js'), await fetch(base + '/agent.js').then((r) => r.text()));
+  const posted = [];
+  p.on('request', (req) => {
+    if (req.method() === 'POST') posted.push(req);
+  });
+  await p.goto(site.origin + '/?sa=dev');
+  await p.click('#launcher');
+  assert.equal(await p.evaluate(() => window.devLoaded), true);
+  await ask('Включи доставку');
+  await finished();
+  assert.equal(await check.isChecked(), true, await p.innerText('#feed'));
+  assert.equal(await p.innerText('#status'), 'Проверено');
+  await ask('ты какая модель?');
+  await finished();
+  assert.match(await p.innerText('#feed'), /local\/test/);
+  assert.equal(await check.isChecked(), true);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].tools[0].function.name, 'act');
+  assert.equal(calls[1].messages.at(-1).role, 'tool');
+  assert.ok(calls[2].messages.some((m) => m.role === 'tool'));
+  assert.doesNotMatch(JSON.stringify(calls[2].messages), /internal-only/);
+  assert.ok(calls.every((c) => c.auth === `Bearer ${token}`));
+  assert.ok(
+    posted.every(
+      (r) =>
+        r.url().includes('/shop-dev/') &&
+        !r.headers().authorization &&
+        !r.postData()?.includes(token),
+    ),
   );
+  assert.doesNotMatch(JSON.stringify(calls.map((c) => c.messages)), /test-(value|secret|private)/);
+  const report = async (id) => (await fetch(`${base}/admin/projects/${id}`, { headers })).json();
+  assert.equal((await report('shop-dev')).usage[0].budget_used, 390);
+  await ask('Лимит поставщика');
+  await finished();
+  const usage = (await report('shop-dev')).usage[0];
+  assert.equal(usage.pending, 0);
+  assert.equal(usage.budget_used, 390);
+  await ask('Некорректный инструмент');
+  await finished();
+  assert.equal(await p.innerText('#status'), 'Остановлено');
+  assert.equal(calls.length, 5);
+  assert.deepEqual((await report('shop')).usage, []);
+  await p.goto(site.origin);
+  await p.locator('#launcher').waitFor();
+  assert.equal(await p.evaluate(() => window.devLoaded), undefined);
+  assert.equal(await p.locator('#launcher span').innerText(), 'shop');
+  assert.equal(await p.locator('site-assistant-widget').count(), 1);
+  await p.click('#launcher');
+  await city.fill('');
+  await p.route(
+    '**/chat/completions',
+    async (route) => {
+      await p.locator('a').evaluate((el) => (el.textContent = 'Каталог загружен'));
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await ask('Введи Казань');
+  await finished();
+  assert.equal(await city.inputValue(), 'Казань');
+  assert.doesNotMatch(calls.at(-1).messages[0].content, /Город/);
+  await p.evaluate(() => {
+    for (const [i, name] of ['Рюкзаки', 'Рюкзаки', 'Сумки', 'Рюкзаки'].entries()) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.saGroup = `В избранное: ${name}`;
+      b.textContent = name;
+      b.ariaPressed = String(i === 0);
+      b.onclick = () => (b.ariaPressed = String(b.ariaPressed !== 'true'));
+      document.body.append(b);
+    }
+  });
+  const states = () =>
+    p.locator('[data-sa-group]').evaluateAll((bs) => bs.map((b) => b.ariaPressed));
+  await ask('Все рюкзаки в избранное');
+  await p.locator('#send:enabled,#question:visible').first().waitFor();
+  assert.match(await p.innerText('#prompt'), /Рюкзаки.*2/);
+  assert.deepEqual(await states(), ['true', 'false', 'false', 'false']);
+  await p
+    .locator('[data-sa-group]')
+    .last()
+    .evaluate((b) => b.after(b.cloneNode(true)));
+  await p.click('#stop');
+  await ask('Все рюкзаки в избранное');
+  await p.click('#yes');
+  await finished();
+  assert.deepEqual(await states(), ['true', 'true', 'false', 'true', 'false']);
+  assert.equal(await p.innerText('#status'), 'Проверено');
+  assert.deepEqual(errors, []);
+  console.log('PASS: installation, modes, privacy, budgets, channels and grouped actions');
 } finally {
   await browser?.close();
   service.kill();
   site.close();
   provider.close();
+  await rm(dev, { recursive: true });
 }

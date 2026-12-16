@@ -1,6 +1,6 @@
 # Site Assistant
 
-[Try the demo](https://site-assistant.bezrabotnyi.com/) · [Setup (RU)](docs/setup.md) · [Product specification (RU)](docs/site-assistant.md)
+[Try the demo](https://site-assistant.bezrabotnyi.com/) · [Explore visitor goals (RU)](https://site-assistant.bezrabotnyi.com/landing) · [Setup (RU)](docs/setup.md) · [Product specification (RU)](docs/site-assistant.md)
 
 Add a chat assistant to an existing website with one script tag. Visitors can ask how to use a form, follow a visible pointer, or have the assistant fill it in their current tab.
 
