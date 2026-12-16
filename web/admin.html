@@ -363,7 +363,7 @@
         wrap.replaceChildren();
         const groups = new Map();
         for (const call of report.trace) {
-          const key = call.operation || (call.task && call.task !== 'none' ? call.task : '');
+          const key = call.task && call.task !== 'none' ? call.task : call.operation;
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).unshift(call);
         }
@@ -379,7 +379,8 @@
           line.className = 'spread';
           const goal = document.createElement('p');
           goal.className = 'goal';
-          goal.textContent = key || 'Без сформулированной задачи';
+          goal.textContent = `Задача · ${new Date(first.at * 1000).toLocaleString('ru-RU')}`;
+          box.dataset.task = key;
           const chip = document.createElement('span');
           chip.className =
             'chip' +
@@ -398,6 +399,8 @@
             const step = document.createElement('p');
             const price = c.cost != null ? `$${(c.cost / 1e6).toFixed(6)}` : '—';
             step.textContent = `${i + 1}. ${c.status ? `HTTP ${c.status}` : 'Ошибка сети'} · ${c.ms} мс · сообщений: ${c.messages} · изображений: ${c.images} · предложено: ${c.tools.join(', ') || '—'} · запрошено: ${c.requested.join(', ') || '—'} · токены: ${c.input ?? '—'} → ${c.output ?? '—'} · ${price}`;
+            if (c.completed)
+              step.textContent = `На предыдущем шаге выполнено: ${c.completed}. ${step.textContent}`;
             details.append(step);
           }
           box.append(details);

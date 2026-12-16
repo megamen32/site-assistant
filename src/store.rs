@@ -108,10 +108,12 @@ struct CallSummary {
     images: u16,
     tools: Vec<String>,
     requested: Vec<String>,
+    completed: Option<String>,
 }
 
 fn valid_summary(call: &CallSummary) -> bool {
     slug(&call.operation)
+        && call.completed.as_deref().is_none_or(slug)
         && (call.status == 0 || (100..600).contains(&call.status))
         && [&call.tools, &call.requested]
             .iter()

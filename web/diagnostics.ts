@@ -28,6 +28,7 @@ export type CallSummary = {
   images: number;
   tools: string[];
   requested: string[];
+  completed?: string;
 };
 type Tool = { function: { name: string; arguments?: string } };
 type Message = { role: string; content: string | { type: string; text?: string }[] | null };
@@ -175,8 +176,12 @@ export function diagnostics(root: ShadowRoot, script: HTMLScriptElement, dev: bo
       task: string,
     ): ObserveCall | undefined {
       if (panel.hidden && !metrics.enabled) return;
-      return (request, reply, status, operation, ms, description) => {
+      return (request, reply, status, operation, ms, description, completed) => {
         const { call, fields } = summarize(request, reply, status, operation, ms);
+        if (completed) {
+          call.completed = completed;
+          fields.execution = `MCP: ${completed}`;
+        }
         metrics.event('inference', 'agent', task, undefined, call);
         if (!panel.hidden)
           add('Вызов модели', {
@@ -203,4 +208,5 @@ export type ObserveCall = (
   operation: string,
   ms: number,
   description: string,
+  completed?: string,
 ) => void;

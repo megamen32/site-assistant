@@ -36,11 +36,11 @@ export async function checkFlags({ p, ask, finished, owner, token, site, report,
   await owner.fill('#key', token);
   await owner.click('#login button');
   await owner.selectOption('#project', 'shop-dev');
-  await owner
-    .locator('#trace')
-    .getByText(/Проверено/)
-    .first()
-    .waitFor();
+  const task = owner.locator('#tasklist .task').filter({ hasText: 'Проверено' }).first();
+  await task.waitFor();
+  assert.match(await task.innerText(), /2 вызов.*240 → 20/);
+  await task.locator('summary').click();
+  assert.match(await task.innerText(), /выполнено: act/);
   for (const dev of [false, true]) {
     await p.goto(site.origin + (dev ? '/?sa=dev' : ''));
     await p.click('#launcher');

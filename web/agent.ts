@@ -27,6 +27,7 @@ export function conversation(base: URL, modelId: string, limit: number) {
   let history: ModelMessage[] = [];
   return async ({ task, signal, tools, refresh, takeImage, acted, observe }: Turn) => {
     let failure: Error | undefined;
+    let completed: string | undefined;
     let invoked = false,
       pageDescription = '',
       rejected = 0;
@@ -48,7 +49,7 @@ export function conversation(base: URL, modelId: string, limit: number) {
           body: JSON.stringify({ ...request, task: task.task, operation }),
         }).catch((e) => {
           if (signal.aborted) throw e;
-          observe?.(request, {}, 0, operation, elapsed(), pageDescription);
+          observe?.(request, {}, 0, operation, elapsed(), pageDescription, completed);
           failure = Error(
             acted()
               ? 'Связь прервалась после действия. Проверьте результат на странице.'
@@ -64,7 +65,16 @@ export function conversation(base: URL, modelId: string, limit: number) {
                 .catch(() => ({}))
             : {};
           signal.throwIfAborted();
-          observe(request, reply, response.status, operation, elapsed(), pageDescription);
+          observe(
+            request,
+            reply,
+            response.status,
+            operation,
+            elapsed(),
+            pageDescription,
+            completed,
+          );
+          completed = undefined;
         }
         if (!response.ok) {
           failure = Error(
@@ -95,7 +105,9 @@ export function conversation(base: URL, modelId: string, limit: number) {
             invoked = true;
             try {
               const task = await client.start(spec.name, args as Record<string, unknown>);
-              return await client.result(task.taskId);
+              const receipt = await client.result(task.taskId);
+              completed = spec.name;
+              return receipt;
             } catch (e) {
               failure = e instanceof Error ? e : Error('Действие остановлено.');
               throw failure;
@@ -136,12 +148,29 @@ export function conversation(base: URL, modelId: string, limit: number) {
           pageDescription = refresh();
           const activeTools = await discover();
           const image = takeImage();
+          const context = messages.filter(
+            (m) =>
+              !(
+                m.role === 'user' &&
+                Array.isArray(m.content) &&
+                m.content.some((p) => p.type === 'image')
+              ),
+          );
           return {
             activeTools,
             instructions: `${instructions} ${pageDescription}`,
             messages: image
-              ? [...messages, { role: 'user', content: [{ type: 'image', image }] }]
-              : messages,
+              ? [
+                  ...context,
+                  {
+                    role: 'user',
+                    content: [
+                      { type: 'image', image },
+                      { type: 'text', text: task.goal },
+                    ],
+                  },
+                ]
+              : context,
           };
         },
       });
