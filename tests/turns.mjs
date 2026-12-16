@@ -10,6 +10,7 @@ export function requestedSteps(messages) {
     if (id) return { name: 'browser_type', args: { id: Number(id[1]), text: 'Центр' } };
   }
   if (content === 'Цвет рисунка?') return { name: 'browser_image', args: { id: 1 } };
+  if (content?.[0]?.image_url) return { name: 'browser_snapshot', args: {} };
   if (content === 'Подсвети город') return { name: 'browser_highlight', args: { id: 2 } };
   if (role === 'tool' && messages.at(-3)?.content === save) return [{ id: 4 }];
   if (content === save) return [{ id: 4, value: {} }];
@@ -28,6 +29,7 @@ export async function checkCatalog({ p, ask, finished, calls, site }) {
       document.body.insertAdjacentHTML('beforeend', '<input aria-label="Район">');
     for (const el of document.querySelectorAll('[data-sa-id]')) el.removeAttribute('data-sa-id');
     const c = document.createElement('canvas');
+    c.height = 80;
     const ctx = c.getContext('2d');
     ctx.fillStyle = 'red';
     ctx.fillRect(0, 0, c.width, c.height);
@@ -54,22 +56,33 @@ export async function checkCatalog({ p, ask, finished, calls, site }) {
   await ask('Цвет рисунка?');
   await p.locator('#question:visible,#send:enabled').first().waitFor();
   assert.ok(await p.isVisible('#question'), await p.innerText('#feed'));
+  const preview = await p.locator('#prompt img').getAttribute('src');
   await p.click('#yes');
   await finished();
-  const url = calls.at(-1).messages.at(-1).content[0].image_url.url;
+  const attached = calls.at(-2);
+  const url = attached.messages.at(-1).content[0].image_url.url;
+  assert.equal(url, preview);
+  assert.ok(!attached.tools.some((t) => t.function.name === 'browser_image'));
+  assert.ok(attached.tools.some((t) => t.function.name === 'browser_snapshot'));
+  assert.equal(JSON.stringify(attached.messages).match(/Цвет рисунка\?/g)?.length, 1);
+  assert.doesNotMatch(JSON.stringify(calls.at(-1)), /data:image/);
   assert.ok(
     await p.evaluate(async (url) => {
       const img = new Image();
       img.src = url;
       await img.decode();
-      const ctx = document.createElement('canvas').getContext('2d');
+      if (img.width !== 300 || img.height !== 300) return false;
+      const canvas = document.createElement('canvas');
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0);
-      const [r, g, b] = ctx.getImageData(1, 1, 1, 1).data;
+      const [r, g, b] = ctx.getImageData(150, 150, 1, 1).data;
       return r > 240 && g < 10 && b < 10;
     }, url),
   );
   await ask('А теперь?');
   await finished();
+  assert.ok(calls.at(-1).tools.some((t) => t.function.name === 'browser_image'));
   assert.doesNotMatch(JSON.stringify(calls.at(-1)), /data:image/);
   await ask('Подсвети город');
   await finished();

@@ -166,7 +166,10 @@ export function conversation(base: URL, modelId: string, limit: number) {
                     role: 'user',
                     content: [
                       { type: 'image', image },
-                      { type: 'text', text: task.goal },
+                      {
+                        type: 'text',
+                        text: 'Requested image attached. Use these pixels to answer the original question. Do not request it again.',
+                      },
                     ],
                   },
                 ]

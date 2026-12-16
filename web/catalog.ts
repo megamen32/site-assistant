@@ -42,9 +42,19 @@ function pixels(el: HTMLImageElement | HTMLCanvasElement) {
   if (ctx && w && h)
     for (const size of [512, 320, 192, 128, 80]) {
       const scale = Math.min(1, size / Math.max(w, h));
-      canvas.width = Math.max(1, Math.round(w * scale));
-      canvas.height = Math.max(1, Math.round(h * scale));
-      ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
+      const width = Math.max(1, Math.round(w * scale));
+      const height = Math.max(1, Math.round(h * scale));
+      // Pad panoramic inputs before preview; never stretch the approved image.
+      const pad = Math.max(w, h) > 2 * Math.min(w, h);
+      canvas.width = pad ? Math.max(width, height) : width;
+      canvas.height = pad ? canvas.width : height;
+      ctx.drawImage(
+        el,
+        Math.floor((canvas.width - width) / 2),
+        Math.floor((canvas.height - height) / 2),
+        width,
+        height,
+      );
       const data = canvas.toDataURL('image/jpeg', 0.76);
       if (data.length <= 10000) return data;
     }
@@ -103,7 +113,7 @@ export function bind(
     catalog(
       {
         read,
-        ...(vision && images.length ? { attach: image } : {}),
+        ...(images.length && !pending ? { attach: image } : {}),
         target: (id: number) => {
           check();
           const t = current.targets.get(id);
