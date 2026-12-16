@@ -61,12 +61,14 @@ const format = process.argv.includes('--free-json') ? 'json' : schema;
 
 async function classify(request, evidence) {
   const content = `{"клиент": ${JSON.stringify(request)}, "наблюдения": ${JSON.stringify(evidence)}}`;
-  const response = await fetch('http://127.0.0.1:11434/api/chat', {
+  const ollamaHost = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
+  const ollamaModel = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
+  const response = await fetch(`${ollamaHost}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(80000),
     body: JSON.stringify({
-      model: 'qwen3.5:4b',
+      model: ollamaModel,
       stream: false,
       think: false,
       format,
