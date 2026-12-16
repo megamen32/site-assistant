@@ -16,10 +16,12 @@ const provider = await listen(async (req, res) => {
   for await (const chunk of req) body += chunk;
   const { messages, model } = JSON.parse(body);
   const q = JSON.parse(messages[1].content);
-  prompts.push({ model, ...q });
+  const trial = q.controls.some((n) => n.name === 'Название сценария');
+  if (!trial) prompts.push({ model, ...q });
   const step = (name, value) => ({ id: q.controls.find((n) => n.name === name)?.id, value });
-  const plan =
-    q.mode === 'explain'
+  const plan = trial
+    ? { steps: [step('Название сценария', 'Продление')] }
+    : q.mode === 'explain'
       ? { message: 'Выберите «Город».' }
       : q.request === 'next' && !q.completed.length
         ? { steps: [step('Далее')], more: true }
@@ -78,6 +80,14 @@ try {
     executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome',
     chromiumSandbox: process.env.CI !== 'true',
   });
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const { projects } = await (await fetch(`${base}/admin/projects`, { headers })).json();
+  const demo = await fetch(`${base}/admin/projects/demo`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ ...projects.demo, origin: base }),
+  });
+  assert.ok(demo.ok);
   await checkLanding(browser, base);
   const owner = await browser.newPage();
   owner.setDefaultTimeout(5000);

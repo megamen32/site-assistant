@@ -34,7 +34,7 @@ async function install(script: HTMLScriptElement, project: string) {
   if (document.querySelector('site-assistant-widget')) return;
   const url = new URL(`/v1/${project}/`, script.src);
   const api = connect(url);
-  const session = storage(`sa:${url.origin}:${project}`);
+  const session = storage(script.dataset.storage === 'off' ? null : `sa:${url.origin}:${project}`);
   const mount = document.createElement('site-assistant-widget');
   const root = mount.attachShadow({ mode: 'open' });
   document.body.append(mount);
@@ -316,5 +316,8 @@ async function install(script: HTMLScriptElement, project: string) {
 const script = document.currentScript;
 if (script instanceof HTMLScriptElement) {
   const project = script.dataset.project;
-  if (project && /^[\w-]{1,64}$/.test(project)) void install(script, project);
+  if (project && /^[\w-]{1,64}$/.test(project))
+    void install(script, project).then(() =>
+      script.dispatchEvent(new Event('site-assistant:installed')),
+    );
 }

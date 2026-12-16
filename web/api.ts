@@ -76,9 +76,10 @@ export type Metric = Readonly<{
   task: string;
 }>;
 
-export function storage(key: string) {
+export function storage(key: string | null) {
   return {
     get(k: string) {
+      if (!key) return null;
       try {
         return sessionStorage.getItem(key + k);
       } catch {
@@ -86,11 +87,13 @@ export function storage(key: string) {
       }
     },
     set(k: string, v: string) {
+      if (!key) return;
       try {
         sessionStorage.setItem(key + k, v);
       } catch {}
     },
     remove(k: string) {
+      if (!key) return;
       try {
         sessionStorage.removeItem(key + k);
       } catch {}

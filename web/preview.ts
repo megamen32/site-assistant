@@ -1,6 +1,3 @@
-// Demo of filling the trial form: types, selects, checks, then shows the
-// final state. Strict DOM types; no network, no clicks, no import side effects.
-
 export function preview(): () => void {
   const editor = document.querySelector<HTMLElement>('#editor')!;
   const pointer = document.querySelector<HTMLElement>('#pointer')!;
@@ -15,13 +12,18 @@ export function preview(): () => void {
   const movePointer = (el: HTMLElement) => {
     const editorRect = editor.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
-    if (el === criterion) {
-      // center of the checkbox
-      pointer.style.transform = `translate(${rect.left - editorRect.left + rect.width / 2}px, ${rect.top - editorRect.top + rect.height / 2}px)`;
-    } else {
-      // near right edge of input/select
-      pointer.style.transform = `translate(${rect.right - editorRect.left - 8}px, ${rect.top - editorRect.top + rect.height / 2}px)`;
-    }
+    const x = el === criterion ? rect.left + rect.width / 2 : rect.right - 28;
+    pointer.style.transform = `translate(${x - editorRect.left}px, ${rect.top - editorRect.top + rect.height / 2}px)`;
+    pointer.hidden = false;
+  };
+
+  const reset = () => {
+    timers.forEach(clearTimeout);
+    title.value = '';
+    level.selectedIndex = 0;
+    criterion.checked = false;
+    pointer.hidden = true;
+    caption.textContent = '';
   };
 
   const finish = () => {
@@ -34,45 +36,34 @@ export function preview(): () => void {
     title.value = 'Продажа CRM';
     level.value = 'Средняя';
     criterion.checked = true;
-    pointer.hidden = true;
-    caption.textContent = 'Готово · заполнены три поля';
-    return () => {};
+    finish();
+    return reset;
   }
 
   const text = 'Продажа CRM';
-  set(() => {
-    movePointer(title);
-    pointer.hidden = false;
-  }, 0);
-  let t = 800;
-  for (let i = 1; i <= text.length; i++) {
-    set(() => {
-      movePointer(title);
-      title.value = text.slice(0, i);
-      caption.textContent = 'Вводим название: Продажа CRM';
-    }, t);
-    t += 320;
-  }
+  movePointer(title);
+  caption.textContent = 'Ввожу название сценария';
+  for (let i = 1; i <= text.length; i++)
+    set(
+      () => {
+        title.value = text.slice(0, i);
+      },
+      400 + i * 120,
+    );
   set(() => {
     movePointer(level);
+    caption.textContent = 'Выбираю среднюю сложность';
+  }, 2100);
+  set(() => {
     level.value = 'Средняя';
-    caption.textContent = 'Выбираем приоритет: Средняя';
-  }, t + 400);
-  t += 1200;
+  }, 2600);
   set(() => {
     movePointer(criterion);
+    caption.textContent = 'Включаю базовый анализ';
+  }, 3300);
+  set(() => {
     criterion.checked = true;
-    caption.textContent = 'Отмечаем критерий';
-  }, t + 400);
-  t += 800;
-  set(finish, t + 400);
-
-  return () => {
-    timers.forEach(clearTimeout);
-    title.value = '';
-    level.value = '';
-    criterion.checked = false;
-    pointer.hidden = true;
-    caption.textContent = '';
-  };
+  }, 3800);
+  set(finish, 4900);
+  return reset;
 }

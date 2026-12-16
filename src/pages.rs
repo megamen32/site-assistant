@@ -15,6 +15,19 @@ pub fn routes() -> Router<super::App> {
             get(|| async { Html(include_str!("../web/landing.html")) }),
         )
         .route(
+            "/landing/demo",
+            get(|| async { Html(include_str!("../web/trial.html")) }),
+        )
+        .route(
+            "/trial.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!(concat!(env!("OUT_DIR"), "/trial.js")),
+                )
+            }),
+        )
+        .route(
             "/landing.css",
             get(|| async {
                 (
