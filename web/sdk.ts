@@ -1,0 +1,300 @@
+import {
+  actionFor,
+  eventSource,
+  isMode,
+  outcome,
+  promptFor,
+  resume,
+  type Task,
+  type Step,
+} from './actions';
+import { analytics, connect, storage, type Kind } from './api';
+import { apply, matches, observe, point, privateControl, recheck, type Target } from './controls';
+import template from './widget.html';
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+type Run = { task: string; controller: AbortController };
+type Guide = { el: Element; check: (kind: string) => void };
+
+async function install(script: HTMLScriptElement, project: string) {
+  if (!document.body)
+    await new Promise<void>((resolve) =>
+      document.addEventListener('DOMContentLoaded', () => resolve(), { once: true }),
+    );
+  if (document.querySelector('site-assistant-widget')) return;
+  const url = new URL(`/v1/${project}/`, script.src);
+  const api = connect(url);
+  const session = storage(`sa:${url.origin}:${project}`);
+  const mount = document.createElement('site-assistant-widget');
+  const root = mount.attachShadow({ mode: 'open' });
+  document.body.append(mount);
+  const config = await api.config().catch(() => null);
+  if (!config) {
+    mount.remove();
+    return;
+  }
+  const confirmClicks = config.confirm;
+  const limit = config.steps;
+  const metrics = analytics(
+    mount,
+    config.analytics && script.dataset.analytics !== 'off',
+    session,
+    api.events,
+  );
+  root.innerHTML = template;
+  function get<T extends HTMLElement>(selector: string, ctor: new () => T): T {
+    const el = root.querySelector(selector);
+    if (!(el instanceof ctor)) throw Error(`Missing widget element ${selector}`);
+    return el;
+  }
+  const part = (s: string) => get(s, HTMLElement);
+  const goal = get('#goal', HTMLTextAreaElement);
+  const mode = get('#mode', HTMLSelectElement);
+  const form = get('form', HTMLFormElement);
+  const send = get('#send', HTMLButtonElement);
+  const question = part('#question');
+  const feed = part('#feed');
+  const yes = part('#yes');
+  const launcher = part('#launcher');
+  let active: Run | null = null;
+  let guide: Guide | null = null;
+  let issuing: Element | null = null;
+
+  function say(text: string, who = 'assistant') {
+    const line = document.createElement('div');
+    line.className = who;
+    line.textContent = text;
+    feed.append(line);
+    feed.scrollTop = feed.scrollHeight;
+  }
+  function setOpen(on: boolean) {
+    part('#panel').hidden = !on;
+    launcher.hidden = on;
+    (on ? goal : launcher).focus();
+  }
+  function status(text: string) {
+    part('#status').textContent = text;
+  }
+  function busy(running: boolean) {
+    send.disabled = running;
+    mode.disabled = running;
+    part('#stop').hidden = !running;
+  }
+  function stop(reason = 'Остановлено', kind: Kind = 'stop') {
+    if (!active) return;
+    const run = active;
+    active = null;
+    guide = null;
+    run.controller.abort();
+    session.remove(':resume');
+    question.hidden = true;
+    busy(false);
+    status(reason);
+    metrics.event(kind, 'widget', run.task);
+    metrics.flush();
+  }
+  function human(e: Event) {
+    if (e.composedPath().includes(mount) || !(e.target instanceof Element)) return;
+    const el = e.target.closest(
+      'button,input,select,textarea,summary,a,[role=button],[role=checkbox],[data-sa-id]',
+    );
+    // A native checkbox can emit trusted changes inside a scripted click.
+    const source = eventSource({
+      issued: !!issuing && (issuing === el || issuing.contains(e.target)),
+      trusted: e.isTrusted,
+    });
+    if (!source) return;
+    if (e.isTrusted && active && !guide)
+      stop('Управление у вас. Уточните задачу, чтобы продолжить.', 'paused');
+    if (!el || privateControl(el)) return;
+    if (e.type === 'click' || (e.type === 'change' && !el.matches('[type=checkbox],[type=radio]')))
+      metrics.event(e.type, source, active?.task, el);
+    if (e.isTrusted && guide?.el === el) guide.check(e.type);
+  }
+  function assertRunning(run: Run) {
+    if (active !== run || !mount.isConnected || document.hidden) throw Error('Остановлено');
+  }
+  function waitHuman(run: Run, t: Target, { value }: Step, guided: boolean) {
+    question.hidden = false;
+    part('#prompt').textContent = promptFor(t.node, value, guided);
+    yes.hidden = guided;
+    return new Promise<void>((resolve, reject) => {
+      const { signal } = run.controller;
+      const abort = () => reject(Error('Остановлено'));
+      const finish = () => {
+        signal.removeEventListener('abort', abort);
+        question.hidden = true;
+        guide = null;
+        resolve();
+      };
+      if (guided)
+        guide = {
+          el: t.el,
+          check: (kind) => {
+            if (value == null ? kind === 'click' : matches(t, value)) finish();
+          },
+        };
+      yes.onclick = finish;
+      signal.addEventListener('abort', abort, { once: true });
+    });
+  }
+  async function perform(
+    run: Run,
+    task: Task,
+    t: Target,
+    step: Step,
+    address: string,
+    more: boolean,
+  ) {
+    const { el, node, initial } = t;
+    const { value } = step;
+    recheck(t, address);
+    const submit =
+      el.matches('[type=submit],button:not([type])') &&
+      el.matches('button,input') &&
+      'form' in el &&
+      !!el.form;
+    const decision = actionFor({
+      role: node.role,
+      mode: task.mode,
+      initial,
+      value,
+      submit,
+      confirm: confirmClicks,
+    });
+    if (decision === 'skip') return;
+    if (el.matches('input[type=radio]') && value === false)
+      throw Error('Для смены варианта выберите другой ответ.');
+    const navigates = node.role === 'link' || node.role === 'button';
+    const click = navigates || node.role === 'check';
+    point(el, 'move');
+    status(node.name);
+    if (decision === 'guide') return waitHuman(run, t, step, true);
+    if (decision === 'confirm') await waitHuman(run, t, step, false);
+    await delay(370);
+    assertRunning(run);
+    recheck(t, address);
+    if (more && navigates)
+      session.set(
+        ':resume',
+        JSON.stringify({ ...task, done: [...task.done, node.name], expires: Date.now() + 45000 }),
+      );
+    issuing = el;
+    try {
+      await apply(t, value, click);
+      metrics.event(click ? 'click' : 'change', 'agent', run.task, el);
+    } finally {
+      issuing = null;
+    }
+    await delay(navigates ? 500 : 100);
+    assertRunning(run);
+    if (navigates) {
+      if (more && address === location.href && el.isConnected && el.matches('a[href]'))
+        throw Error('Переход не подтверждён. Проверьте страницу.');
+    } else if (!matches(t, value)) throw Error('Не удалось подтвердить изменение. Проверьте поле.');
+  }
+
+  async function start(initial: Task) {
+    if (active || !initial.goal.trim()) return;
+    const run = { task: initial.task, controller: new AbortController() };
+    active = run;
+    busy(true);
+    say(initial.goal, 'user');
+    if (!initial.done.length) metrics.event('start', 'widget', run.task);
+    let task = initial;
+    const edits: { target: Target; step: Step }[] = [];
+    try {
+      while (task.done.length < limit) {
+        status('Читаю страницу…');
+        const address = location.href,
+          targets = observe();
+        const nodes = [...targets.values()].map((t) => t.node);
+        const plan = await api.plan(task, nodes, run.controller.signal);
+        assertRunning(run);
+        part('#usage').textContent = plan.tokens !== null ? `${plan.tokens} токенов за запрос` : '';
+        if (!plan.steps.length) {
+          say(plan.message);
+          stop('Ответ получен', 'answer');
+          return;
+        }
+        if (task.mode === 'explain' || task.done.length + plan.steps.length > limit)
+          throw Error('Недопустимый план действий');
+        let clicked = false;
+        for (const step of plan.steps) {
+          assertRunning(run);
+          const target = targets.get(step.id);
+          if (!target) throw Error('Цель больше не доступна.');
+          const { role, name } = target.node;
+          const navigates = role === 'link' || role === 'button';
+          if (navigates && task.done.includes(name))
+            throw Error('Повторное нажатие отменено. Проверьте результат.');
+          await perform(run, task, target, step, address, plan.more);
+          assertRunning(run);
+          if (navigates) clicked = true;
+          else edits.push({ target, step });
+          task = { ...task, done: [...task.done, name] };
+          say(`${navigates ? 'Нажатие' : '✓'} ${name}`, 'step');
+        }
+        session.remove(':resume');
+        if (plan.more) continue;
+        const result = outcome({
+          clicked,
+          checks: edits.map(({ target, step }) => matches(target, step.value)),
+        });
+        if (result === 'failed') throw Error('Поля изменились. Проверьте результат.');
+        if (result === 'unknown') {
+          say('Нажатие отправлено. Проверьте результат на сайте.');
+          stop('Требуется проверка', result);
+        } else {
+          say('Проверил состояние полей на странице.');
+          stop('Проверено', result);
+        }
+        return;
+      }
+      throw Error('Достигнут лимит шагов');
+    } catch (e) {
+      if (active === run) {
+        say(e instanceof Error ? e.message : 'Ошибка выполнения');
+        stop('Остановлено', 'failed');
+      }
+    }
+  }
+
+  part('strong').textContent = part('#launcher span').textContent = config.name;
+  say('Могу объяснить, показать нужные поля или заполнить их по вашей просьбе.');
+  launcher.onclick = () => setOpen(true);
+  part('#close').onclick = () => setOpen(false);
+  part('#stop').onclick = () => stop();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (active || !isMode(mode.value)) return;
+    const text = goal.value;
+    goal.value = '';
+    void start({ goal: text, mode: mode.value, task: crypto.randomUUID(), done: [] });
+  };
+  root.addEventListener('keydown', (e) => {
+    if (!(e instanceof KeyboardEvent)) return;
+    if (e.key === 'Escape') {
+      if (active) stop();
+      else setOpen(false);
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target === goal) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  for (const type of ['pointerdown', 'keydown', 'click', 'input', 'change'])
+    document.addEventListener(type, human, true);
+  const saved = resume(session.get(':resume'), Date.now());
+  session.remove(':resume');
+  if (saved) {
+    setOpen(true);
+    void start(saved);
+  }
+}
+
+const script = document.currentScript;
+if (script instanceof HTMLScriptElement) {
+  const project = script.dataset.project;
+  if (project && /^[\w-]{1,64}$/.test(project)) void install(script, project);
+}

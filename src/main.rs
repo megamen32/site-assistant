@@ -339,13 +339,13 @@ async fn main() {
     let token = env::var("ADMIN_TOKEN").unwrap_or_default();
     assert!(token.is_empty() || token.len() >= 32);
     let sdk = format!(
-        "(()=>{{'use strict';const globalThis={{}};\n{}\n{}\n{}\n}})();",
+        "(()=>{{'use strict';const globalThis={{}};\n{}\nconst driver=globalThis.BezBrowserWebMCP;\n{}\n{}\n}})();",
         include_str!("../vendor/page.js"),
         include_str!("../vendor/cursor.js").replace(
             "export function cursorExpression",
             "function cursorExpression"
         ),
-        include_str!("../web/sdk.js")
+        include_str!(concat!(env!("OUT_DIR"), "/widget.js"))
     );
     let state = App {
         db: Arc::new(Mutex::new(db)),

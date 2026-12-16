@@ -1,1 +1,16 @@
-{"name":"site-assistant-acceptance","private":true,"type":"module","scripts":{"test":"node tests/browser.mjs"},"devDependencies":{"playwright-core":"1.58.2"}}
+{
+  "name": "site-assistant-acceptance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild web/sdk.ts --bundle --format=iife --target=es2020 --loader:.html=text --outfile=\"${OUT_DIR:-target}/widget.js\"",
+    "test": "node tests/browser.mjs",
+    "check": "prettier --check web tests && bash tools/check-size.sh && node tests/actions.mjs && node tests/installation.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.58.2",
+    "prettier": "3.10.3",
+    "typescript": "7.0.2"
+  }
+}

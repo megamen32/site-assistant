@@ -1,34 +1,48 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {once} from 'node:events';
-import {createServer} from 'node:http';
-import {chromium} from 'playwright-core';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright-core';
 
-const listen=async handler=>{
-  const server=createServer(handler).listen(0,'127.0.0.1');
-  await once(server,'listening');
-  return {origin:`http://127.0.0.1:${server.address().port}`,close:()=>server.close()};
+const listen = async (handler) => {
+  const server = createServer(handler).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 };
-const prompts=[];
-const provider=await listen(async(req,res)=>{
-  let body=''; for await(const chunk of req) body+=chunk;
-  const {messages,model}=JSON.parse(body);
-  const q=JSON.parse(messages[1].content);prompts.push({model,...q});
-  const step=(name,value)=>({id:q.controls.find(n=>n.name===name)?.id,value});
-  const plan=q.mode==='explain'?{message:'Выберите «Город».'}:
-    q.request==='next'&&!q.completed.length?{steps:[step('Далее')],more:true}:
-    q.request==='submit'?{steps:[step('Записать')]}:
-    q.request==='flag'?{steps:[step('Доставка',true)]}:
-    q.request==='clear'?{steps:[step('Город','')]}:
-    {steps:[step('Город','Казань')]};
-  res.setHeader('content-type','application/json');
-  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(plan)}}],usage:{prompt_tokens:120,completion_tokens:10}}));
+const prompts = [];
+const provider = await listen(async (req, res) => {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  const { messages, model } = JSON.parse(body);
+  const q = JSON.parse(messages[1].content);
+  prompts.push({ model, ...q });
+  const step = (name, value) => ({ id: q.controls.find((n) => n.name === name)?.id, value });
+  const plan =
+    q.mode === 'explain'
+      ? { message: 'Выберите «Город».' }
+      : q.request === 'next' && !q.completed.length
+        ? { steps: [step('Далее')], more: true }
+        : q.request === 'submit'
+          ? { steps: [step('Записать')] }
+          : q.request === 'flag'
+            ? { steps: [step('Доставка', true)] }
+            : q.request === 'clear'
+              ? { steps: [step('Город', '')] }
+              : { steps: [step('Город', 'Казань')] };
+  res.setHeader('content-type', 'application/json');
+  res.end(
+    JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(plan) } }],
+      usage: { prompt_tokens: 120, completion_tokens: 10 },
+    }),
+  );
 });
-let snippet='',writes=0;
-const site=await listen((req,res)=>{
-  if(req.method==='POST')writes++;
-  res.setHeader('content-type','text/html;charset=utf-8');
-  res.end(`<!doctype html><body data-sa-id="${req.url==='/'?'start':'address'}">
+let snippet = '',
+  writes = 0;
+const site = await listen((req, res) => {
+  if (req.method === 'POST') writes++;
+  res.setHeader('content-type', 'text/html;charset=utf-8');
+  res.end(`<!doctype html><body data-sa-id="${req.url === '/' ? 'start' : 'address'}">
     <a href="/address" data-sa-id="next">Далее</a>
     <form method="POST"><input aria-label="Город" data-sa-id="city" value="test-value">
     <input type="password" aria-label="test-private">
@@ -36,70 +50,145 @@ const site=await listen((req,res)=>{
     <label><input type="checkbox" data-sa-id="shipping">Доставка</label>
     <button>Записать</button></form>${snippet}</body>`);
 });
-const token=crypto.randomUUID();
-const service=spawn(process.env.BIN||'target/debug/site-assistant',[],{env:{...process.env,
-  LISTEN:'127.0.0.1:0',SITE_ORIGIN:'https://demo.invalid',DB_PATH:':memory:',ADMIN_TOKEN:token,
-  PROVIDERS:JSON.stringify(['first','second'].map(model=>({model,url:provider.origin,input:1000,output:2000})))
-},stdio:['ignore','pipe','inherit']});
+const token = crypto.randomUUID();
+const service = spawn(process.env.BIN || 'target/debug/site-assistant', [], {
+  env: {
+    ...process.env,
+    LISTEN: '127.0.0.1:0',
+    SITE_ORIGIN: 'https://demo.invalid',
+    DB_PATH: ':memory:',
+    ADMIN_TOKEN: token,
+    PROVIDERS: JSON.stringify(
+      ['first', 'second'].map((model) => ({
+        model,
+        url: provider.origin,
+        input: 1000,
+        output: 2000,
+      })),
+    ),
+  },
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
 let browser;
 try {
-  const [chunk]=await once(service.stdout,'data');
-  const base='http://'+chunk.toString().trim().split(' ').at(-1);
-  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',chromiumSandbox:process.env.CI!=='true'});
-  const owner=await browser.newPage();owner.setDefaultTimeout(5000);
-  await owner.goto(base+'/admin');
-  assert.equal((await fetch(base+'/admin/projects')).status,403);
-  await owner.fill('#key',token);await owner.click('#login button');await owner.click('#new');
-  const id=await owner.inputValue('#project');
-  await owner.fill('[name=origin]',site.origin);await owner.selectOption('#models','second');
-  await owner.check('[name=enabled]');await owner.check('[name=analytics]');
-  const save=async()=>{
-    await owner.click('#settings button');await owner.getByText('Сохранено',{exact:true}).waitFor();
+  const [chunk] = await once(service.stdout, 'data');
+  const base = 'http://' + chunk.toString().trim().split(' ').at(-1);
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome',
+    chromiumSandbox: process.env.CI !== 'true',
+  });
+  const owner = await browser.newPage();
+  owner.setDefaultTimeout(5000);
+  await owner.goto(base + '/admin');
+  assert.equal((await fetch(base + '/admin/projects')).status, 403);
+  await owner.fill('#key', token);
+  await owner.click('#login button');
+  await owner.click('#new');
+  const id = await owner.inputValue('#project');
+  await owner.fill('[name=origin]', site.origin);
+  await owner.selectOption('#models', 'second');
+  await owner.check('[name=enabled]');
+  await owner.check('[name=analytics]');
+  const save = async () => {
+    await owner.click('#settings button');
+    await owner.getByText('Сохранено', { exact: true }).waitFor();
   };
-  await save();snippet=await owner.innerText('#snippet');
+  await save();
+  snippet = await owner.innerText('#snippet');
   assert.ok(snippet.includes(`data-project="${id}"`));
-  const wrong=await fetch(`${base}/v1/${id}/config`,{method:'POST',headers:{Origin:base}});
-  assert.equal(wrong.status,403);
-  const p=await browser.newPage();p.setDefaultTimeout(6000);
-  const errors=[];p.on('pageerror',e=>errors.push(e.message));
-  await p.goto(site.origin);await p.locator('#launcher').waitFor();
-  const check=p.locator('[data-sa-id=shipping]'),city=p.locator('[data-sa-id=city]');
-  await check.click();await check.click();assert.equal(prompts.length,0);
+  const wrong = await fetch(`${base}/v1/${id}/config`, {
+    method: 'POST',
+    headers: { Origin: base },
+  });
+  assert.equal(wrong.status, 403);
+  const p = await browser.newPage();
+  p.setDefaultTimeout(6000);
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(site.origin);
+  await p.locator('#launcher').waitFor();
+  const check = p.locator('[data-sa-id=shipping]'),
+    city = p.locator('[data-sa-id=city]');
+  await check.click();
+  await check.click();
+  assert.equal(prompts.length, 0);
   await p.click('#launcher');
-  const ask=async(goal,mode='do')=>{
-    await p.selectOption('#mode',mode);await p.fill('#goal',goal);await p.click('#send');
+  const ask = async (goal, mode = 'do') => {
+    await p.selectOption('#mode', mode);
+    await p.fill('#goal', goal);
+    await p.click('#send');
   };
-  const finished=()=>p.waitForSelector('#send:enabled');
-  await ask('flag');await finished();assert.ok(await check.isChecked());
-  assert.equal(await p.innerText('#status'),'Проверено');
-  assert.equal(prompts[0].model,'second');assert.doesNotMatch(JSON.stringify(prompts),/test-(value|private|secret)/);
-  await ask('city','explain');await finished();assert.equal(await city.inputValue(),'test-value');
-  await ask('clear');await p.locator('#send:enabled, #question:visible').first().waitFor();
-  assert.equal(await city.inputValue(),'test-value');await p.click('#stop');
-  await ask('city','show');await p.locator('#prompt').waitFor();assert.equal(await city.inputValue(),'test-value');
-  await city.fill('Казань');await finished();assert.equal(await p.innerText('#status'),'Проверено');
-  await ask('submit');await p.locator('#yes').waitFor();await p.click('#stop');assert.equal(writes,0);
-  await ask('submit');await p.locator('#yes').waitFor();await city.click();await finished();
-  assert.match(await p.innerText('#status'),/Управление у вас/);assert.equal(writes,0);
-  await ask('next');await p.click('#yes');await p.waitForURL(site.origin+'/address');
+  const finished = () => p.waitForSelector('#send:enabled');
+  await ask('flag');
+  await finished();
+  assert.ok(await check.isChecked());
+  assert.equal(await p.innerText('#status'), 'Проверено');
+  assert.equal(prompts[0].model, 'second');
+  assert.doesNotMatch(JSON.stringify(prompts), /test-(value|private|secret)/);
+  await ask('city', 'explain');
+  await finished();
+  assert.equal(await city.inputValue(), 'test-value');
+  await ask('clear');
+  await p.locator('#send:enabled, #question:visible').first().waitFor();
+  assert.equal(await city.inputValue(), 'test-value');
+  await p.click('#stop');
+  await ask('city', 'show');
+  await p.locator('#prompt').waitFor();
+  assert.equal(await city.inputValue(), 'test-value');
+  await city.fill('Казань');
+  await finished();
+  assert.equal(await p.innerText('#status'), 'Проверено');
+  await ask('submit');
+  await p.locator('#yes').waitFor();
+  await p.click('#stop');
+  assert.equal(writes, 0);
+  await ask('submit');
+  await p.locator('#yes').waitFor();
+  await city.click();
+  await finished();
+  assert.match(await p.innerText('#status'), /Управление у вас/);
+  assert.equal(writes, 0);
+  await ask('next');
   await p.click('#yes');
-  await p.waitForFunction(()=>document.querySelector('[data-sa-id=city]').value==='Казань');
-  await finished();assert.deepEqual(prompts.at(-1).completed,['Далее']);
-  await owner.click('#refresh');await owner.locator('#events table').waitFor();
-  const rows=await owner.locator('#events tr').allInnerTexts();
-  assert.ok(rows.some(s=>s.includes('Человек\tКлик\tstart\tshipping\t2')),rows);
-  assert.ok(rows.some(s=>s.includes('Агент\tКлик\tstart\tshipping\t1')),rows);
-  assert.ok((await owner.innerText('#total')).includes(String(prompts.length*130)));
-  const before=prompts.length;
-  await owner.fill('[name=per_task]','10');await save();
-  await ask('flag');await finished();assert.equal(prompts.length,before);
-  assert.match(await p.innerText('#feed'),/лимит/);
-  await owner.uncheck('[name=enabled]');await save();
-  const disabled=p.waitForResponse(r=>r.url().endsWith('/config'));
-  await p.reload();assert.equal((await disabled).status(),403);
-  await city.fill('Самостоятельно');assert.equal(await city.inputValue(),'Самостоятельно');
-  assert.deepEqual(errors,[]);assert.equal(writes,0);
-  console.log('PASS: new project, one cross-origin tag, second profile, privacy, three modes, stop, takeover, navigation, attribution, budget and disable');
+  await p.waitForURL(site.origin + '/address');
+  await p.click('#yes');
+  await p.waitForFunction(() => document.querySelector('[data-sa-id=city]').value === 'Казань');
+  await finished();
+  assert.deepEqual(prompts.at(-1).completed, ['Далее']);
+  await owner.click('#refresh');
+  await owner.locator('#events table').waitFor();
+  const rows = await owner.locator('#events tr').allInnerTexts();
+  assert.ok(
+    rows.some((s) => s.includes('Человек\tКлик\tstart\tshipping\t2')),
+    rows,
+  );
+  assert.ok(
+    rows.some((s) => s.includes('Агент\tКлик\tstart\tshipping\t1')),
+    rows,
+  );
+  assert.ok((await owner.innerText('#total')).includes(String(prompts.length * 130)));
+  const before = prompts.length;
+  await owner.fill('[name=per_task]', '10');
+  await save();
+  await ask('flag');
+  await finished();
+  assert.equal(prompts.length, before);
+  assert.match(await p.innerText('#feed'), /лимит/);
+  await owner.uncheck('[name=enabled]');
+  await save();
+  const disabled = p.waitForResponse((r) => r.url().endsWith('/config'));
+  await p.reload();
+  assert.equal((await disabled).status(), 403);
+  await city.fill('Самостоятельно');
+  assert.equal(await city.inputValue(), 'Самостоятельно');
+  assert.deepEqual(errors, []);
+  assert.equal(writes, 0);
+  console.log(
+    'PASS: new project, one cross-origin tag, second profile, privacy, three modes, stop, takeover, navigation, attribution, budget and disable',
+  );
 } finally {
-  await browser?.close();service.kill();site.close();provider.close();
+  await browser?.close();
+  service.kill();
+  site.close();
+  provider.close();
 }

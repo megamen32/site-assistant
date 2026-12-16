@@ -1,0 +1,176 @@
+<style>
+  :host {
+    all: initial;
+    position: fixed;
+    z-index: 2147483645;
+    right: 20px;
+    bottom: 20px;
+    font:
+      15px/1.45 system-ui,
+      sans-serif;
+    color: #152b37;
+    color-scheme: light;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  button,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    border: 0;
+    cursor: pointer;
+    background: #edf2f4;
+    padding: 9px 13px;
+    border-radius: 12px;
+  }
+  button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  button:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid #19b7a3;
+    outline-offset: 2px;
+  }
+  #launcher,
+  #send,
+  #yes {
+    background: #124b47;
+    color: white;
+  }
+  #launcher {
+    box-shadow: 0 6px 22px #183f4240;
+    font-weight: 600;
+    padding: 15px 22px;
+    border-radius: 30px;
+  }
+  #panel {
+    width: min(365px, calc(100vw - 40px));
+    height: min(560px, calc(100dvh - 40px));
+    display: flex;
+    flex-direction: column;
+    background: white;
+    border-radius: 22px;
+    box-shadow: 0 12px 54px #152b3733;
+    border: 1px solid #dae3e5;
+    overflow: auto;
+  }
+  header,
+  footer,
+  #question {
+    padding: 15px 17px;
+  }
+  header,
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  header {
+    border-bottom: 1px solid #e8edee;
+  }
+  #feed {
+    flex: 1;
+    overflow: auto;
+    padding: 14px;
+    min-height: 70px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .assistant,
+  .user {
+    border-radius: 14px;
+    padding: 12px;
+    margin: 5px 0 14px;
+  }
+  .assistant {
+    background: #f2f6f7;
+    margin-right: 20px;
+  }
+  .user {
+    background: #def6ed;
+    margin-left: 20px;
+  }
+  .step {
+    color: #24625c;
+    font-size: 14px;
+    margin: 5px;
+  }
+  textarea {
+    resize: vertical;
+    width: 100%;
+    min-height: 64px;
+    background: white;
+    border: 1px solid #b3c5c7;
+    border-radius: 12px;
+    padding: 11px;
+    margin: 9px 0;
+  }
+  select {
+    max-width: 122px;
+    border: 0;
+    background: white;
+  }
+  #status,
+  #usage {
+    font-size: 12px;
+    color: #47656b;
+  }
+  #stop {
+    color: #a92c2c;
+  }
+  #question {
+    background: #fff5db;
+  }
+  #prompt {
+    margin: 0 0 6px;
+  }
+</style>
+<button id="launcher" aria-label="Открыть помощника">
+  ✦
+  <span></span>
+</button>
+<section id="panel" role="region" aria-label="Site Assistant" hidden>
+  <header>
+    <strong></strong>
+    <button id="close" aria-label="Свернуть">×</button>
+  </header>
+  <div id="feed" role="log"></div>
+  <div id="question" hidden>
+    <p id="prompt"></p>
+    <button id="yes">Подтвердить</button>
+  </div>
+  <footer>
+    <form>
+      <nav>
+        <span id="status" role="status">Готов помочь</span>
+        <span id="usage"></span>
+      </nav>
+      <textarea
+        id="goal"
+        aria-label="Задача"
+        maxlength="1200"
+        required
+        placeholder="Что нужно сделать?"
+      ></textarea>
+      <nav>
+        <select id="mode" aria-label="Режим">
+          <option value="do">Сделай</option>
+          <option value="show">Покажи</option>
+          <option value="explain">Объясни</option>
+        </select>
+        <button id="stop" type="button" hidden>Стоп</button>
+        <button id="send">Отправить</button>
+      </nav>
+    </form>
+  </footer>
+</section>

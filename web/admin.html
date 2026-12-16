@@ -1,31 +1,323 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site Assistant · Кабинет</title>
-<style>
-*{box-sizing:border-box}body{font:15px/1.5 system-ui;color:#143735;background:#f2f6f5;margin:30px auto;width:min(950px,92vw)}h1,h2{letter-spacing:-.04em}a{color:#19675e}section,form{padding:22px;background:white;border-radius:15px;margin:18px 0;overflow:auto}label{display:block;margin:12px 0}input,textarea,select,button{font:inherit;padding:8px;border:1px solid #b5cdc8;border-radius:8px;max-width:100%}input:not([type=checkbox]),textarea,select{display:block;width:100%}button{background:#134f47;color:white;cursor:pointer;padding:9px 17px}code{display:block;overflow-wrap:anywhere;background:#e6f4ed;padding:16px;margin-top:14px}table{border-collapse:collapse;width:100%}td,th{padding:8px;text-align:left;border-bottom:1px solid #deebe6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}#notice{color:#a54523}small{color:#426c64}
-</style></head><body><a href="/">← К демонстрации</a><h1>Site Assistant · Проекты</h1>
-<form id="login"><label>Ключ владельца сервиса<input type="password" id="key" required autocomplete="off"></label><button>Войти</button></form><p role="status" id="notice"></p>
-<main hidden><div class="grid"><select aria-label="Проект" id="project"></select><button id="new">Новый проект</button><button id="refresh">Обновить отчёт</button><button id="logout">Выйти</button></div>
-<form id="settings"><div class="grid"><label>Адрес сайта без пути<input name="origin" type="url" required></label><label>Имя помощника<input name="name" required></label><label>Модель<select name="model" id="models"></select></label></div>
-<label>Инструкции владельца<textarea rows="3" name="instructions"></textarea></label>
-<div class="grid"><label>Токенов в месяц<input name="monthly" type="number" min="1" required></label><label>Токенов на задачу<input name="per_task" type="number" min="1" required></label><label>Максимум шагов<input name="steps" type="number" min="1" max="30" required></label></div>
-<small>До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в резерве.</small>
-<div class="grid"><label><input type="checkbox" name="enabled"> Включён</label><label><input name="analytics" type="checkbox"> Аналитика кликов</label><label><input name="confirm" type="checkbox"> Подтверждать нажатия кнопок</label></div>
-<button>Сохранить настройки</button><code id="snippet"></code></form>
-<section><h2>Расходы за месяц · UTC</h2><p id="total"></p><div id="usage"></div></section>
-<section><h2>Действия за 30 дней</h2><select aria-label="Источник" id="author"><option value="">Все источники</option><option value="human">Человек</option><option value="agent">Агент</option><option value="widget">Виджет</option><option value="unknown">Неизвестно</option></select><div id="events"></div><button id="export">Выгрузить JSON</button></section></main>
-<script>
-const $=s=>document.querySelector(s),form=$('#settings'),project=$('#project');let token,projects,report;
-async function api(path='',data){const r=await fetch('/admin/projects'+path,{cache:'no-store',method:data?'POST':'GET',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});if(!r.ok)throw Error(await r.text());return r.json()}
-const run=fn=>async e=>{e?.preventDefault();$('#notice').textContent='';try{await fn()}catch(err){$('#notice').textContent=err.message}};
-function table(name,cols,rows){const t=document.createElement('table');for(const cells of [cols,...rows]){const tr=t.insertRow();for(const c of cells)tr.insertCell().textContent=c}$(name).replaceChildren(t);if(!rows.length)$(name).textContent='Пока нет данных'}
-const labels={human:'Человек',agent:'Агент',unknown:'Неизвестно',widget:'Виджет',start:'Начало',verified:'Проверено',paused:'Перехват',click:'Клик',stop:'Стоп',failed:'Ошибка',answer:'Ответ',change:'Изменение'};
-function events(){table('#events',['Источник','Действие','Экран','Цель','Число','Сессии'],report.events.filter(e=>!$('#author').value||e.author===$('#author').value).map(e=>[labels[e.author],labels[e.kind],e.screen,e.target,e.count,e.visits]))}
-async function refresh(){const id=project.value;const data=await api('/'+id);if(id!==project.value)return;report=data;events();$('#total').textContent=`Использовано и зарезервировано: ${report.usage.reduce((n,x)=>n+x.budget_used,0)} из ${projects[id].monthly} токенов`;
-table('#usage',['Дата','Модель','Задач','Вход','Выход','В резерве, шт.','USD'],report.usage.map(u=>[u.day,u.model,u.tasks,u.input,u.output,u.pending,(u.micro_usd/1e6).toFixed(6)]))}
-async function select(){const id=project.value;for(const [k,v] of Object.entries(projects[id])){const el=form.elements.namedItem(k);if(el)el[el.type==='checkbox'?'checked':'value']=v}
-$('#snippet').textContent=`<script async src="${location.origin}/v1.js" data-project="${id}"><\/script>`;await refresh()}
-$('#login').onsubmit=run(async()=>{token=$('#key').value;const d=await api();projects=d.projects;$('#key').value='';$('#login').hidden=true;$('main').hidden=false;for(const id of Object.keys(projects))project.add(new Option(projects[id].origin,id));for(const m of d.models)$('#models').add(new Option(m.model,m.model));await select()});
-$('#new').onclick=run(async()=>{const id=crypto.randomUUID();projects[id]={...projects[project.value],origin:'',instructions:'',analytics:false,enabled:false};project.add(new Option('Новый сайт',id));project.value=id;await select();$('#snippet').textContent='Сохраните проект, чтобы получить код.'});
-form.onsubmit=run(async()=>{const id=project.value;const p=Object.fromEntries([...form.elements].filter(e=>e.name).map(e=>[e.name,e.type==='checkbox'?e.checked:e.type==='number'?e.valueAsNumber:e.value]));await api('/'+id,p);projects[id]=p;project.selectedOptions[0].textContent=p.origin;await select();$('#notice').textContent='Сохранено'});
-project.onchange=run(select);$('#refresh').onclick=run(refresh);$('#logout').onclick=()=>location.reload();$('#author').onchange=events;
-$('#export').onclick=()=>{const a=document.createElement('a');a.download='report.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'}));a.click();URL.revokeObjectURL(a.href)};
-</script></body></html>
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Site Assistant · Кабинет</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font: 15px/1.5 system-ui;
+        color: #143735;
+        background: #f2f6f5;
+        margin: 30px auto;
+        width: min(950px, 92vw);
+      }
+      h1,
+      h2 {
+        letter-spacing: -0.04em;
+      }
+      a {
+        color: #19675e;
+      }
+      section,
+      form {
+        padding: 22px;
+        background: white;
+        border-radius: 15px;
+        margin: 18px 0;
+        overflow: auto;
+      }
+      label {
+        display: block;
+        margin: 12px 0;
+      }
+      input,
+      textarea,
+      select,
+      button {
+        font: inherit;
+        padding: 8px;
+        border: 1px solid #b5cdc8;
+        border-radius: 8px;
+        max-width: 100%;
+      }
+      input:not([type='checkbox']),
+      textarea,
+      select {
+        display: block;
+        width: 100%;
+      }
+      button {
+        background: #134f47;
+        color: white;
+        cursor: pointer;
+        padding: 9px 17px;
+      }
+      code {
+        display: block;
+        overflow-wrap: anywhere;
+        background: #e6f4ed;
+        padding: 16px;
+        margin-top: 14px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      td,
+      th {
+        padding: 8px;
+        text-align: left;
+        border-bottom: 1px solid #deebe6;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 12px;
+      }
+      #notice {
+        color: #a54523;
+      }
+      small {
+        color: #426c64;
+      }
+    </style>
+  </head>
+  <body>
+    <a href="/">← К демонстрации</a>
+    <h1>Site Assistant · Проекты</h1>
+    <form id="login">
+      <label>
+        Ключ владельца сервиса
+        <input type="password" id="key" required autocomplete="off" />
+      </label>
+      <button>Войти</button>
+    </form>
+    <p role="status" id="notice"></p>
+    <main hidden>
+      <div class="grid">
+        <select aria-label="Проект" id="project"></select>
+        <button id="new">Новый проект</button>
+        <button id="refresh">Обновить отчёт</button>
+        <button id="logout">Выйти</button>
+      </div>
+      <form id="settings">
+        <div class="grid">
+          <label>
+            Адрес сайта без пути
+            <input name="origin" type="url" required />
+          </label>
+          <label>
+            Имя помощника
+            <input name="name" required />
+          </label>
+          <label>
+            Модель
+            <select name="model" id="models"></select>
+          </label>
+        </div>
+        <label>
+          Инструкции владельца
+          <textarea rows="3" name="instructions"></textarea>
+        </label>
+        <div class="grid">
+          <label>
+            Токенов в месяц
+            <input name="monthly" type="number" min="1" required />
+          </label>
+          <label>
+            Токенов на задачу
+            <input name="per_task" type="number" min="1" required />
+          </label>
+          <label>
+            Максимум шагов
+            <input name="steps" type="number" min="1" max="30" required />
+          </label>
+        </div>
+        <small>
+          До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в
+          резерве.
+        </small>
+        <div class="grid">
+          <label>
+            <input type="checkbox" name="enabled" />
+            Включён
+          </label>
+          <label>
+            <input name="analytics" type="checkbox" />
+            Аналитика кликов
+          </label>
+          <label>
+            <input name="confirm" type="checkbox" />
+            Подтверждать нажатия кнопок
+          </label>
+        </div>
+        <button>Сохранить настройки</button>
+        <code id="snippet"></code>
+      </form>
+      <section>
+        <h2>Расходы за месяц · UTC</h2>
+        <p id="total"></p>
+        <div id="usage"></div>
+      </section>
+      <section>
+        <h2>Действия за 30 дней</h2>
+        <select aria-label="Источник" id="author">
+          <option value="">Все источники</option>
+          <option value="human">Человек</option>
+          <option value="agent">Агент</option>
+          <option value="widget">Виджет</option>
+          <option value="unknown">Неизвестно</option>
+        </select>
+        <div id="events"></div>
+        <button id="export">Выгрузить JSON</button>
+      </section>
+    </main>
+    <script>
+      const $ = (s) => document.querySelector(s),
+        form = $('#settings'),
+        project = $('#project');
+      let token, projects, report;
+      async function api(path = '', data) {
+        const r = await fetch('/admin/projects' + path, {
+          cache: 'no-store',
+          method: data ? 'POST' : 'GET',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: data ? JSON.stringify(data) : undefined,
+        });
+        if (!r.ok) throw Error(await r.text());
+        return r.json();
+      }
+      const run = (fn) => async (e) => {
+        e?.preventDefault();
+        $('#notice').textContent = '';
+        try {
+          await fn();
+        } catch (err) {
+          $('#notice').textContent = err.message;
+        }
+      };
+      function table(name, cols, rows) {
+        const t = document.createElement('table');
+        for (const cells of [cols, ...rows]) {
+          const tr = t.insertRow();
+          for (const c of cells) tr.insertCell().textContent = c;
+        }
+        $(name).replaceChildren(t);
+        if (!rows.length) $(name).textContent = 'Пока нет данных';
+      }
+      const labels = {
+        human: 'Человек',
+        agent: 'Агент',
+        unknown: 'Неизвестно',
+        widget: 'Виджет',
+        start: 'Начало',
+        verified: 'Проверено',
+        paused: 'Перехват',
+        click: 'Клик',
+        stop: 'Стоп',
+        failed: 'Ошибка',
+        answer: 'Ответ',
+        change: 'Изменение',
+      };
+      function events() {
+        table(
+          '#events',
+          ['Источник', 'Действие', 'Экран', 'Цель', 'Число', 'Сессии'],
+          report.events
+            .filter((e) => !$('#author').value || e.author === $('#author').value)
+            .map((e) => [labels[e.author], labels[e.kind], e.screen, e.target, e.count, e.visits]),
+        );
+      }
+      async function refresh() {
+        const id = project.value;
+        const data = await api('/' + id);
+        if (id !== project.value) return;
+        report = data;
+        events();
+        $('#total').textContent =
+          `Использовано и зарезервировано: ${report.usage.reduce((n, x) => n + x.budget_used, 0)} из ${projects[id].monthly} токенов`;
+        table(
+          '#usage',
+          ['Дата', 'Модель', 'Задач', 'Вход', 'Выход', 'В резерве, шт.', 'USD'],
+          report.usage.map((u) => [
+            u.day,
+            u.model,
+            u.tasks,
+            u.input,
+            u.output,
+            u.pending,
+            (u.micro_usd / 1e6).toFixed(6),
+          ]),
+        );
+      }
+      async function select() {
+        const id = project.value;
+        for (const [k, v] of Object.entries(projects[id])) {
+          const el = form.elements.namedItem(k);
+          if (el) el[el.type === 'checkbox' ? 'checked' : 'value'] = v;
+        }
+        $('#snippet').textContent =
+          `<script async src="${location.origin}/v1.js" data-project="${id}"><\/script>`;
+        await refresh();
+      }
+      $('#login').onsubmit = run(async () => {
+        token = $('#key').value;
+        const d = await api();
+        projects = d.projects;
+        $('#key').value = '';
+        $('#login').hidden = true;
+        $('main').hidden = false;
+        for (const id of Object.keys(projects)) project.add(new Option(projects[id].origin, id));
+        for (const m of d.models) $('#models').add(new Option(m.model, m.model));
+        await select();
+      });
+      $('#new').onclick = run(async () => {
+        const id = crypto.randomUUID();
+        projects[id] = {
+          ...projects[project.value],
+          origin: '',
+          instructions: '',
+          analytics: false,
+          enabled: false,
+        };
+        project.add(new Option('Новый сайт', id));
+        project.value = id;
+        await select();
+        $('#snippet').textContent = 'Сохраните проект, чтобы получить код.';
+      });
+      form.onsubmit = run(async () => {
+        const id = project.value;
+        const p = Object.fromEntries(
+          [...form.elements]
+            .filter((e) => e.name)
+            .map((e) => [
+              e.name,
+              e.type === 'checkbox' ? e.checked : e.type === 'number' ? e.valueAsNumber : e.value,
+            ]),
+        );
+        await api('/' + id, p);
+        projects[id] = p;
+        project.selectedOptions[0].textContent = p.origin;
+        await select();
+        $('#notice').textContent = 'Сохранено';
+      });
+      project.onchange = run(select);
+      $('#refresh').onclick = run(refresh);
+      $('#logout').onclick = () => location.reload();
+      $('#author').onchange = events;
+      $('#export').onclick = () => {
+        const a = document.createElement('a');
+        a.download = 'report.json';
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(report)], { type: 'application/json' }),
+        );
+        a.click();
+        URL.revokeObjectURL(a.href);
+      };
+    </script>
+  </body>
+</html>

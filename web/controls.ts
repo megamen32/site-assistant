@@ -1,0 +1,181 @@
+import type { Control, Role, Value } from './actions';
+
+// The pinned BezBrowser artifacts run in the same private script scope.
+declare const driver: {
+  snapshot(doc: Document): { nodes: readonly { selector: string; disabled: boolean }[] };
+  localAction(
+    doc: Document,
+    op: 'click' | 'type',
+    args: { selector: string; text: Value; clear: boolean; submit: false },
+  ): Promise<void>;
+};
+declare function paintCursor(action: 'move' | 'click' | 'type', x: number, y: number): boolean;
+
+export type Target = Readonly<{ node: Control; el: HTMLElement; selector: string; initial: Value }>;
+
+const label = (el: Element) =>
+  'labels' in el &&
+  (el instanceof HTMLInputElement ||
+    el instanceof HTMLSelectElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLButtonElement)
+    ? el.labels?.[0]
+    : null;
+
+export function privateControl(el: Element) {
+  const excluded = el.closest('[data-sa-private],[inert],[aria-hidden=true],[aria-disabled=true]');
+  if (
+    excluded ||
+    el.matches(
+      'input[type=password],input[type=file],input[type=hidden],[autocomplete^="cc-"],[autocomplete*=password],[autocomplete=one-time-code]',
+    )
+  )
+    return true;
+  const identity = ['id', 'name', 'placeholder', 'autocomplete', 'aria-label'].map((key) =>
+    el.getAttribute(key),
+  );
+  return /password|passwd|otp|cvc|cvv|credit.?card|card.?number|парол|пин.?код|номер карты|код подтверждения/i.test(
+    [...identity, label(el)?.textContent].join(' '),
+  );
+}
+
+const roles: readonly [Role, string][] = [
+  ['check', 'input[type=checkbox],input[type=radio],[role=checkbox],[role=switch]'],
+  ['select', 'select'],
+  ['link', 'a[href],[role=link]'],
+  ['button', 'button,summary,[role=button],input[type=submit],input[type=button]'],
+  [
+    'text',
+    'input:not([type]),input[type=text],input[type=search],input[type=email],input[type=number],input[type=tel],input[type=url],textarea,[contenteditable=true]',
+  ],
+];
+
+function nameOf(el: HTMLElement, role: Role) {
+  const labelled = el
+    .getAttribute('aria-labelledby')
+    ?.split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(' ');
+  const name =
+    el.getAttribute('aria-label') ||
+    labelled ||
+    label(el)?.innerText ||
+    el.getAttribute('placeholder') ||
+    el.title ||
+    (role === 'button' || role === 'link' ? el.innerText : '') ||
+    el.getAttribute('name') ||
+    '';
+  return name.replace(/\s+/g, ' ').trim().slice(0, 100);
+}
+
+function stateOf(el: HTMLElement, role: Role): Value {
+  switch (role) {
+    case 'check':
+      return el instanceof HTMLInputElement
+        ? el.checked
+        : el.getAttribute('aria-checked') === 'true';
+    case 'select':
+      return el instanceof HTMLSelectElement ? (el.selectedOptions[0]?.label ?? null) : null;
+    case 'text':
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+        ? el.value
+        : el.textContent;
+    case 'link':
+      return el instanceof HTMLAnchorElement ? el.href : null;
+    case 'button':
+      return el.getAttribute('formaction') ?? el.closest('form')?.action ?? null;
+  }
+}
+
+function target(selector: string, id: number): Target | null {
+  const el = document.querySelector(selector);
+  if (
+    !(el instanceof HTMLElement) ||
+    privateControl(el) ||
+    el.matches(':disabled,[readonly],[aria-readonly=true]')
+  )
+    return null;
+  const role = roles.find(([, s]) => el.matches(s))?.[0];
+  if (!role) return null;
+  const name = nameOf(el, role);
+  if (!name) return null;
+  const initial = stateOf(el, role);
+  const options =
+    el instanceof HTMLSelectElement
+      ? [...el.options]
+          .filter((o) => !o.matches(':disabled'))
+          .slice(0, 40)
+          .map((o) => o.label.slice(0, 100))
+      : undefined;
+  const node = {
+    id,
+    role,
+    name,
+    checked: typeof initial === 'boolean' ? initial : undefined,
+    options,
+  };
+  return { node, el, selector, initial };
+}
+
+export function observe(): ReadonlyMap<number, Target> {
+  const result = new Map<number, Target>();
+  for (const entry of driver.snapshot(document).nodes) {
+    if (entry.disabled) continue;
+    const item = target(entry.selector, result.size + 1);
+    if (item) result.set(item.node.id, item);
+    if (result.size === 120) break;
+  }
+  return result;
+}
+
+export function matches({ el, node }: Target, value: Value) {
+  return el.isConnected && value !== null && stateOf(el, node.role) === value;
+}
+
+export function recheck(t: Target, address: string) {
+  const next = target(t.selector, t.node.id);
+  if (
+    location.href !== address ||
+    !next ||
+    next.el !== t.el ||
+    next.initial !== t.initial ||
+    next.node.name !== t.node.name ||
+    next.node.role !== t.node.role ||
+    !t.el.getClientRects().length
+  )
+    throw Error('Выбранный элемент изменился. Проверьте страницу.');
+  const { el } = t;
+  if (
+    el instanceof HTMLAnchorElement &&
+    (el.origin !== location.origin ||
+      (el.target && el.target !== '_self') ||
+      el.hasAttribute('download'))
+  )
+    throw Error('Переход за пределы этой вкладки доступен вручную.');
+}
+
+export function point(el: HTMLElement, action: 'move' | 'click' | 'type') {
+  if (action === 'move') el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  const box = el.getBoundingClientRect();
+  const x = (Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2;
+  const y = (Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2;
+  paintCursor(action, x, y);
+}
+
+export async function apply({ el, node, selector }: Target, value: Value, click: boolean) {
+  point(el, click ? 'click' : 'type');
+  if (node.role === 'select' && el instanceof HTMLSelectElement) {
+    const choices = [...el.options].filter((o) => !o.matches(':disabled') && o.label === value);
+    const choice = choices[0];
+    if (!choice || choices.length !== 1) throw Error('Вариант не найден однозначно.');
+    el.selectedIndex = choice.index;
+    for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+    return;
+  }
+  await driver.localAction(document, click ? 'click' : 'type', {
+    selector,
+    text: value,
+    clear: true,
+    submit: false,
+  });
+}

@@ -1,0 +1,161 @@
+import { record, type Control, type Settings, type Step, type Task } from './actions';
+
+const invalid = 'Нет подтверждения от помощника. Проверьте страницу.';
+
+function parseSettings(data: unknown): Settings {
+  if (!record(data)) throw Error(invalid);
+  const { name, analytics, steps, confirm } = data;
+  if (
+    typeof name !== 'string' ||
+    typeof analytics !== 'boolean' ||
+    typeof steps !== 'number' ||
+    !Number.isInteger(steps) ||
+    steps < 1 ||
+    steps > 30 ||
+    typeof confirm !== 'boolean'
+  )
+    throw Error(invalid);
+  return { name, analytics, steps, confirm };
+}
+
+function parseStep(raw: unknown): Step {
+  if (!record(raw) || typeof raw.id !== 'number' || !Number.isInteger(raw.id)) throw Error(invalid);
+  const value = raw.value ?? null;
+  if (value !== null && typeof value !== 'string' && typeof value !== 'boolean')
+    throw Error(invalid);
+  return { id: raw.id, value };
+}
+
+function parsePlan(raw: unknown) {
+  if (!record(raw) || !record(raw.plan)) throw Error(invalid);
+  const { steps, message, more } = raw.plan;
+  if (!Array.isArray(steps) || typeof message !== 'string' || typeof more !== 'boolean')
+    throw Error(invalid);
+  const tokens =
+    typeof raw.input === 'number' && typeof raw.output === 'number' ? raw.input + raw.output : null;
+  return { steps: steps.map(parseStep), message, more, tokens };
+}
+
+export function connect(api: URL) {
+  async function send(
+    route: 'config' | 'plan' | 'events',
+    data: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const res = await fetch(new URL(route, api), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal,
+      keepalive: route === 'events',
+    });
+    if (res.status === 429) throw Error('Достигнут лимит или модель занята. Попробуйте позже.');
+    if (res.status === 403) throw Error('Помощник отключён владельцем.');
+    if (!res.ok) throw Error(invalid);
+    return res.json();
+  }
+  return {
+    config: async () => parseSettings(await send('config', {})),
+    events: (batch: readonly Metric[]) => send('events', batch),
+    plan: async (task: Task, nodes: readonly Control[], signal: AbortSignal) =>
+      parsePlan(await send('plan', { ...task, nodes, operation: crypto.randomUUID() }, signal)),
+  };
+}
+
+export type Kind =
+  'click' | 'change' | 'start' | 'verified' | 'stop' | 'paused' | 'failed' | 'answer' | 'unknown';
+export type Metric = Readonly<{
+  kind: Kind;
+  author: 'human' | 'agent' | 'widget' | 'unknown';
+  visit: string;
+  id: string;
+  target: string;
+  screen: string;
+  task: string;
+}>;
+
+export function storage(key: string) {
+  return {
+    get(k: string) {
+      try {
+        return sessionStorage.getItem(key + k);
+      } catch {
+        return null;
+      }
+    },
+    set(k: string, v: string) {
+      try {
+        sessionStorage.setItem(key + k, v);
+      } catch {}
+    },
+    remove(k: string) {
+      try {
+        sessionStorage.removeItem(key + k);
+      } catch {}
+    },
+  };
+}
+
+const tag = (node: Element, fallback: string) => {
+  const id = node.getAttribute('data-sa-id');
+  return id && /^[a-z][\w-]{0,47}$/i.test(id) ? id : fallback;
+};
+
+function metricId(el?: Element) {
+  if (!el) return 'none';
+  const path: string[] = [];
+  for (let n: Element | null = el; n && path.length < 8; n = n.parentElement)
+    path.unshift(
+      n.localName + ':' + Array.prototype.indexOf.call(n.parentElement?.children || [], n),
+    );
+  let hash = 0;
+  for (const c of path.join('/')) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
+  return tag(el, `el_${(hash >>> 0).toString(36)}`);
+}
+
+export function analytics(
+  mount: HTMLElement,
+  enabled: boolean,
+  session: ReturnType<typeof storage>,
+  send: ReturnType<typeof connect>['events'],
+) {
+  let timer: number | undefined;
+  let consent = enabled && session.get(':consent') !== 'off';
+  const queue: Metric[] = [];
+  const visit = session.get(':visit') || crypto.randomUUID();
+  function flush() {
+    clearTimeout(timer);
+    if (!queue.length || !consent) return;
+    send(queue.splice(0, 40)).catch(() => {});
+    if (queue.length) timer = window.setTimeout(flush, 250);
+  }
+  function event(kind: Kind, author: Metric['author'], task?: string, el?: Element) {
+    if (!consent) return;
+    session.set(':visit', visit);
+    const item = {
+      kind,
+      author,
+      visit,
+      id: crypto.randomUUID(),
+      target: metricId(el),
+      screen: tag(document.body, 'page'),
+      task: task || 'none',
+    };
+    queue.push(item);
+    if (queue.length === 1) timer = window.setTimeout(flush, 300);
+    if (queue.length >= 40) flush();
+    mount.dispatchEvent(new CustomEvent('site-assistant:event', { detail: { ...item } }));
+  }
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flush();
+  });
+  mount.addEventListener('site-assistant:consent', (e) => {
+    consent = enabled && e instanceof CustomEvent && e.detail === true;
+    session.set(':consent', consent ? 'on' : 'off');
+    if (!consent) queue.length = 0;
+  });
+  return { event, flush };
+}
