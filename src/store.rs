@@ -11,7 +11,7 @@ pub fn init(path: &str, origin: &str, model: &str) -> rusqlite::Result<Connectio
  CREATE INDEX IF NOT EXISTS calls_window ON calls(project,at);
  CREATE TABLE IF NOT EXISTS events(project TEXT,id TEXT, at INTEGER DEFAULT (unixepoch()),visit TEXT, task TEXT, screen TEXT, target TEXT, author TEXT, kind TEXT, PRIMARY KEY(project,id));
  CREATE INDEX IF NOT EXISTS event_window ON events(project,at);
- DELETE FROM events WHERE at<unixepoch('-30 days');")?;
+ DELETE FROM events WHERE at<unixepoch('now','-30 days');")?;
     let demo = json!({"origin":origin,"name":"Помощник","model":model,"enabled":true,"analytics":true,"steps":12,"monthly":1000000,"per_task":24000,"instructions":"","confirm":true});
     db.execute(
         "INSERT OR IGNORE INTO projects VALUES('demo',?1)",
@@ -97,6 +97,11 @@ pub fn collect(db: &mut Connection, project: &str, batch: &[Event]) -> Api<()> {
         return Err(INVALID);
     }
     let tx = db.transaction().map_err(|_| INTERNAL)?;
+    tx.execute(
+        "DELETE FROM events WHERE project=? AND at<unixepoch('now','-30 days')",
+        [project],
+    )
+    .map_err(|_| INTERNAL)?;
     for e in batch {
         if ![&e.id, &e.visit, &e.task, &e.screen, &e.target]
             .iter()
@@ -122,9 +127,78 @@ pub fn collect(db: &mut Connection, project: &str, batch: &[Event]) -> Api<()> {
     tx.commit().map_err(|_| INTERNAL)
 }
 pub fn report(db: &Connection, id: &str) -> Api<Value> {
-    let mut counts=db.prepare("SELECT author,kind,screen,target,count(*),count(distinct visit) FROM events WHERE project=? AND at>=unixepoch('-30 days') GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 500").map_err(|_|INTERNAL)?;
+    let mut counts=db.prepare("SELECT author,kind,screen,target,count(*),count(distinct visit) FROM events WHERE project=? AND at>=unixepoch('now','-30 days') GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 500").map_err(|_|INTERNAL)?;
     let events=counts.query_map([id],|r|Ok(json!({"author":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"screen":r.get::<_,String>(2)?,"target":r.get::<_,String>(3)?,"count":r.get::<_,i64>(4)?,"visits":r.get::<_,i64>(5)?}))).map_err(|_|INTERNAL)?.collect::<Result<Vec<_>,_>>().map_err(|_|INTERNAL)?;
     let mut stmt=db.prepare("SELECT model,date(at,'unixepoch'),sum(tokens),coalesce(sum(input),0),coalesce(sum(output),0),coalesce(sum(cost),0),count(distinct task),sum(status='pending') FROM calls WHERE project=? AND at>=unixepoch('now','start of month') GROUP BY 1,2 ORDER BY 2 DESC").map_err(|_|INTERNAL)?;
     let usage=stmt.query_map([id],|r|Ok(json!({"model":r.get::<_,String>(0)?,"day":r.get::<_,String>(1)?,"budget_used":r.get::<_,i64>(2)?,"input":r.get::<_,i64>(3)?,"output":r.get::<_,i64>(4)?,"micro_usd":r.get::<_,i64>(5)?,"tasks":r.get::<_,i64>(6)?,"pending":r.get::<_,i64>(7)?}))).map_err(|_|INTERNAL)?.collect::<Result<Vec<_>,_>>().map_err(|_|INTERNAL)?;
     Ok(json!({"events":events,"usage":usage}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_recent_clicks_once_per_event_and_project() {
+        let mut db = init(":memory:", "https://example.org", "test").unwrap();
+        let batch: Vec<Event> = serde_json::from_value(json!([
+            {"id":"a","visit":"v","task":"none","screen":"form","target":"save","author":"human","kind":"click"},
+            {"id":"b","visit":"v","task":"t","screen":"form","target":"save","author":"agent","kind":"click"}
+        ])).unwrap();
+        for project in ["demo", "demo", "other"] {
+            collect(&mut db, project, &batch).unwrap()
+        }
+        let report_rows = |id| {
+            report(&db, id).unwrap()["events"]
+                .as_array()
+                .unwrap()
+                .clone()
+        };
+        let events = report_rows("demo");
+        assert_eq!(events.len(), 2);
+        assert!(events.iter().all(|e| e["count"] == 1));
+        db.execute(
+            "UPDATE events SET at=unixepoch('now','-31 days') WHERE project='demo'",
+            [],
+        )
+        .unwrap();
+        assert!(report_rows("demo").is_empty());
+        assert_eq!(report_rows("other").len(), 2);
+    }
+
+    #[test]
+    fn concurrent_tasks_share_remaining_budget_and_settlement_is_final() {
+        let mut db = init(":memory:", "https://example.org", "test").unwrap();
+        let mut p = load(&db, "demo").unwrap();
+        p.monthly = 100;
+        p.per_task = 80;
+        let provider = Provider {
+            model: "test".into(),
+            url: String::new(),
+            key_env: String::new(),
+            input: 1000,
+            output: 3000,
+        };
+        let first = Bill {
+            project: "demo",
+            task: "first",
+            op: "a",
+            provider: &provider,
+        };
+        let second = Bill {
+            task: "second",
+            op: "b",
+            ..first
+        };
+        reserve_call(&mut db, &first, &p, 75).unwrap();
+        assert!(reserve_call(&mut db, &first, &p, 1).is_err());
+        assert_eq!(reserve_call(&mut db, &second, &p, 26), Err(LIMIT));
+        settle(&db, &first, 18, 2, true).unwrap();
+        settle(&db, &first, 19, 3, true).unwrap();
+        reserve_call(&mut db, &second, &p, 80).unwrap();
+        let usage = &report(&db, "demo").unwrap()["usage"][0];
+        assert_eq!(usage["budget_used"], 100);
+        assert_eq!(usage["pending"], 1);
+        assert_eq!(usage["micro_usd"], 24);
+    }
 }

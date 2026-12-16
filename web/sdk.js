@@ -100,7 +100,7 @@ function setOpen(on){
 function status(text){$('#status').textContent=text;}
 function stop(reason='Остановлено',kind='stop'){
   if(!active)return;
-  event(kind,'widget');active.controller.abort();active=null;storage.remove(':resume');
+  event(kind,'widget');flush();active.controller.abort();active=null;storage.remove(':resume');
   $('#question').hidden=true;$('#send').disabled=false;$('#stop').hidden=true;$('#mode').disabled=false;status(reason);
 }
 function human(e){

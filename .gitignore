@@ -3,3 +3,4 @@
 *.sqlite*
 .env*
 /state
+/.agents/shared-session/
