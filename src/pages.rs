@@ -96,4 +96,26 @@ pub fn routes() -> Router<super::App> {
                 )
             }),
         )
+        .route(
+            "/landing2",
+            get(|| async { Html(include_str!("../web/landing2.html")) }),
+        )
+        .route(
+            "/landing2.css",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+                    include_str!("../web/landing2.css"),
+                )
+            }),
+        )
+        .route(
+            "/landing2.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!(concat!(env!("OUT_DIR"), "/landing2.js")),
+                )
+            }),
+        )
 }
