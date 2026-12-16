@@ -5,135 +5,248 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Site Assistant · Живая демонстрация</title>
     <style>
-      * {
+      :root {
+        --bg: #070707;
+        --ink: #f3efe6;
+        --mute: #aaa59b;
+        --dim: #716d65;
+        --line: rgb(243 239 230 / 0.14);
+        --gold: #e2b45a;
+        --jade: #7fd0a8;
+        --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+        --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+        --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+      *,
+      *::before,
+      *::after {
         box-sizing: border-box;
+      }
+      html {
+        color-scheme: dark;
+        background: var(--bg);
+        color: var(--ink);
+        font: 400 16px/1.6 var(--sans);
+        -webkit-font-smoothing: antialiased;
       }
       body {
         margin: 0;
-        color: #142d33;
-        background: #f3f6f5;
-        font:
-          16px/1.55 system-ui,
-          sans-serif;
+        min-height: 100dvh;
+        padding: clamp(16px, 3vw, 36px) clamp(16px, 4vw, 56px) 80px;
+        background: radial-gradient(46% 30% at 18% 0%, rgb(226 180 90 / 0.07), transparent 70%)
+          no-repeat;
+        overflow-x: clip;
       }
-      header {
+      ::selection {
+        background: var(--gold);
+        color: #000;
+      }
+      em {
+        color: var(--gold);
+        font-style: italic;
+      }
+      :focus-visible {
+        outline: 2px solid var(--gold);
+        outline-offset: 3px;
+      }
+      .top {
         display: flex;
-        align-items: center;
+        flex-wrap: wrap;
+        align-items: baseline;
         justify-content: space-between;
-        padding: 19px 5vw;
-        background: white;
-        border-bottom: 1px solid #dce6e4;
+        gap: 10px 28px;
+        margin-bottom: clamp(30px, 5vh, 60px);
       }
-      header b {
-        letter-spacing: -0.6px;
-        font-size: 21px;
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font: 500 13px/1 var(--sans);
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        white-space: nowrap;
       }
-      a {
-        color: #135e52;
-        text-underline-offset: 4px;
+      .brand svg {
+        width: 13px;
+        height: 13px;
+        fill: var(--gold);
+      }
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 26px;
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .links a {
+        transition: color 0.3s;
+      }
+      .links a:hover {
+        color: var(--gold);
       }
       main {
-        width: min(890px, 90vw);
-        margin: 5vh auto 100px;
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      .kicker {
+        font: 500 11px/1 var(--sans);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
       }
       h1 {
-        font-size: clamp(32px, 5vw, 54px);
-        letter-spacing: -0.045em;
-        line-height: 1.07;
-        max-width: 720px;
-        margin: 15px 0;
+        margin: 12px 0 0;
+        max-width: 21ch;
+        font: 400 clamp(32px, 4.6vw, 64px) / 1.04 var(--serif);
+        letter-spacing: -0.03em;
+        text-wrap: balance;
+        animation: rise 0.7s var(--ease) both;
       }
-      p {
-        color: #47616a;
-        max-width: 650px;
-      }
-      small {
-        letter-spacing: 0.09em;
-        font-weight: 700;
-        color: #197461;
-        text-transform: uppercase;
+      .lead {
+        max-width: 58ch;
+        margin-top: 18px;
+        font-size: clamp(15px, 1.3vw, 18px);
+        color: var(--mute);
+        animation: rise 0.7s var(--ease) 0.15s both;
       }
       article {
         display: grid;
-        grid-template-columns: 1.3fr 1fr;
-        gap: 22px;
-        margin-top: 32px;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        gap: clamp(20px, 3vw, 44px);
         align-items: start;
+        margin-top: clamp(30px, 5vh, 56px);
+        animation: rise 0.7s var(--ease) 0.3s both;
       }
       section,
       aside {
-        padding: 26px;
-        border-radius: 20px;
-        background: white;
-        border: 1px solid #dce7e3;
+        padding: clamp(20px, 2.6vw, 34px);
+        border: 1px solid var(--line);
+        border-radius: 2px;
       }
       aside {
-        background: #e0f2ea;
+        border-top: 1px solid rgb(226 180 90 / 0.45);
       }
       h2 {
-        margin: 0 0 18px;
-        font-size: 22px;
-        letter-spacing: -0.6px;
+        margin: 10px 0 18px;
+        font: 400 clamp(21px, 2vw, 30px) / 1.15 var(--serif);
+        letter-spacing: -0.02em;
+      }
+      small {
+        font: 500 11px/1 var(--sans);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--dim);
       }
       label {
         display: block;
-        font-weight: 550;
-        margin: 14px 0 5px;
+        font-size: 13px;
+        color: var(--mute);
       }
       input:not([type='checkbox']),
       textarea,
       select {
         display: block;
         width: 100%;
-        border: 1px solid #bccfca;
-        background: #fdfefe;
-        border-radius: 9px;
-        padding: 10px;
+        margin-top: 6px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: rgb(243 239 230 / 0.04);
+        color: var(--ink);
         font: inherit;
-        color: inherit;
+        transition: border-color 0.3s;
       }
       textarea {
         min-height: 86px;
         resize: vertical;
       }
+      select {
+        appearance: none;
+      }
+      input:focus,
+      textarea:focus,
+      select:focus {
+        outline: none;
+        border-color: var(--gold);
+      }
       input[type='checkbox'] {
-        accent-color: #176858;
-        width: 18px;
-        height: 18px;
-        vertical-align: middle;
+        accent-color: var(--gold);
+        width: 15px;
+        height: 15px;
+        margin: 0 9px 0 0;
+        vertical-align: -2px;
       }
       button {
-        margin-top: 16px;
-        border: 0;
-        border-radius: 10px;
-        padding: 12px 18px;
-        background: #124b47;
-        color: white;
+        padding: 11px 20px;
+        border: 1px solid var(--ink);
+        border-radius: 2px;
+        background: transparent;
+        color: var(--ink);
+        font: 500 14px/1 var(--sans);
         cursor: pointer;
-        font: inherit;
-        font-weight: 600;
+        transition:
+          color 0.3s var(--ease),
+          border-color 0.3s var(--ease),
+          background 0.3s var(--ease);
       }
-      aside button {
-        background: white;
-        color: #125343;
+      button:hover,
+      button:focus-visible {
+        background: var(--gold);
+        border-color: var(--gold);
+        color: #070707;
       }
-      blockquote {
-        margin: 15px 0;
-        border-left: 3px solid #279579;
-        padding-left: 15px;
+      form button {
+        margin-top: 18px;
+        background: var(--ink);
+      }
+      label > button,
+      form > button {
+        display: inline-block;
       }
       #receipt {
-        font-weight: 600;
-        color: #15644e;
-      }
-      footer {
-        margin-top: 22px;
-        color: #547071;
+        margin-top: 14px;
+        color: var(--jade);
         font-size: 14px;
       }
-      code {
+      blockquote {
+        margin: 14px 0 18px;
+        padding-left: 16px;
+        border-left: 1px solid var(--gold);
+        font: italic 400 17px/1.5 var(--serif);
+        color: var(--ink);
+      }
+      aside p {
+        margin: 14px 0 0;
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--mute);
+      }
+      aside small {
         display: block;
-        word-break: break-all;
+        margin-bottom: 10px;
+      }
+      footer {
+        margin-top: clamp(34px, 6vh, 60px);
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--dim);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 26px;
+      }
+      footer button {
+        padding: 8px 14px;
+        border-color: var(--line);
+        color: var(--dim);
+        font-size: 13px;
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
       }
       @media (max-width: 760px) {
         article {
@@ -145,22 +258,45 @@
           width: 100%;
         }
       }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
     </style>
   </head>
   <body data-sa-id="scenario-editor">
-    <header>
-      <b>✦ Site Assistant</b>
-      <a href="/admin">Кабинет владельца</a>
+    <header class="top">
+      <span class="brand">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="#e2b45a" aria-hidden="true">
+          <path
+            d="M8 0c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z"
+          />
+        </svg>
+        Site Assistant
+      </span>
+      <span class="links">
+        <a href="/landing2">О продукте</a>
+        <a href="/admin">Кабинет владельца</a>
+      </span>
     </header>
     <main>
-      <small>Интерактивная демонстрация</small>
-      <h1>Поручите помощнику заполнить форму</h1>
-      <p>
+      <p class="kicker">Интерактивная демонстрация</p>
+      <h1>
+        Поручите
+        <em>помощнику</em>
+        заполнить форму
+      </h1>
+      <p class="lead">
         Попробуйте на учебном сценарии. Помощник действует прямо на этой странице. Вы можете
         остановить его или продолжить самостоятельно.
       </p>
       <article>
         <section>
+          <small>Учебный сценарий</small>
           <h2>Новый сценарий</h2>
           <form id="scenario">
             <label for="title">Название сценария</label>
