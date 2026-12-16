@@ -118,4 +118,22 @@ pub fn routes() -> Router<super::App> {
                 )
             }),
         )
+        .route(
+            "/admin.css",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+                    include_str!("../web/admin.css"),
+                )
+            }),
+        )
+        .route(
+            "/admin.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!(concat!(env!("OUT_DIR"), "/admin.js")),
+                )
+            }),
+        )
 }

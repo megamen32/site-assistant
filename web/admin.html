@@ -6,500 +6,194 @@
     <meta name="theme-color" content="#090909" />
     <title>Site Assistant · Кабинет</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="/landing.css" />
-    <style>
-      /* Кабинет строится поверх дизайн-системы /landing.css; здесь только отличия. */
-      main {
-        max-width: none;
-      }
-      main[hidden] {
-        display: none;
-      }
-      section:not(.hero) {
-        padding: clamp(2.4rem, 5vw, 4rem) 0;
-      }
-      .hero {
-        min-height: 0;
-        padding: clamp(3rem, 6vw, 5rem) 0;
-      }
-      #login {
-        padding: clamp(3rem, 8vw, 7rem) 0;
-      }
-      #login input {
-        max-width: 30rem;
-      }
-      #notice {
-        min-height: 1.6em;
-        color: var(--gold);
-      }
-      label {
-        display: block;
-        margin: 1.1rem 0;
-        font-size: 0.92rem;
-        color: #c5c2bc;
-      }
-      label .meta {
-        display: block;
-        margin-bottom: 0.4rem;
-      }
-      input,
-      select,
-      textarea {
-        width: 100%;
-        background: none;
-        color: var(--paper);
-        border: 1px solid var(--line);
-        border-radius: 0.6rem;
-        padding: 0.75em 1em;
-        font: inherit;
-        margin-top: 0.3rem;
-      }
-      textarea {
-        min-height: 5em;
-        resize: vertical;
-      }
-      input[type='checkbox'] {
-        width: auto;
-        accent-color: var(--gold);
-        display: inline-block;
-        margin: 0 0.6em 0 0;
-      }
-      button.cta {
-        margin-top: 1.4rem;
-      }
-      button.ghost {
-        border: 1px solid var(--line);
-      }
-      #author {
-        max-width: 22rem;
-        margin-bottom: 1.4rem;
-      }
-      #project {
-        max-width: 34rem;
-      }
-      .goalline {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.6em;
-        margin-top: 2.4rem;
-      }
-      .goalline .ghost {
-        padding: 0.7em 1.3em;
-        font-size: 0.88rem;
-      }
-      .task {
-        padding: 1.5rem 0;
-        border-top: 1px solid var(--line);
-      }
-      .task:first-of-type {
-        border-top: 0;
-      }
-      .goal {
-        font: 400 clamp(1.5rem, 2.6vw, 2.5rem) / 1.15 var(--serif);
-        letter-spacing: -0.035em;
-        margin: 0;
-        overflow-wrap: anywhere;
-      }
-      .chip.ok {
-        color: #8fd6ae;
-      }
-      .chip.bad {
-        color: #e0a08a;
-      }
-      details {
-        border-top: 1px solid var(--line);
-        padding: 0.8rem 0;
-      }
-      summary {
-        cursor: pointer;
-        color: #c5c2bc;
-      }
-      summary:hover {
-        color: var(--gold);
-      }
-      details p {
-        margin: 0.5rem 0 0 1.2rem;
-        font-size: 0.9rem;
-      }
-      .empty {
-        margin-top: 2.2rem;
-        color: var(--grey);
-      }
-      #total {
-        font: 400 clamp(1.4rem, 2.4vw, 2.2rem) / 1.3 var(--serif);
-        margin: 1.4rem 0 0;
-      }
-      #usage,
-      #events,
-      #tasklist {
-        margin-top: 2.2rem;
-        overflow-x: auto;
-      }
-      table {
-        border-collapse: collapse;
-        width: 100%;
-        font-size: 0.95rem;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 0.7rem 1.4rem 0.7rem 0;
-        border-bottom: 1px solid var(--line);
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-      td {
-        color: #ddd;
-      }
-      #snippet {
-        border-top: 1px solid var(--line);
-        margin-top: 1.6rem;
-        padding-top: 1.4rem;
-        color: #8fd6ae;
-        overflow-wrap: anywhere;
-      }
-      #export {
-        margin-top: 1.4rem;
-      }
-      #notice:empty {
-        display: none;
-      }
-    </style>
+    <link rel="stylesheet" href="/admin.css" />
+    <script src="/admin.js" defer></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="/">Site Assistant</a>
-      <nav aria-label="Разделы">
-        <a href="#tasks">Задачи</a>
-        <a href="#spend">Расход</a>
-        <a href="#actions">Действия</a>
-        <a href="#setup">Настройки</a>
-      </nav>
-      <a class="demo" href="/">
-        Демо
-        <span>↗</span>
-      </a>
-    </header>
     <form id="login">
-      <div class="label">
-        <i></i>
-        Кабинет владельца
-      </div>
-      <label class="meta">
+      <div class="brand">Site Assistant</div>
+      <p class="k">Кабинет владельца</p>
+      <label>
         Ключ владельца сервиса
         <input type="password" id="key" required autocomplete="off" />
       </label>
-      <button class="cta">Войти</button>
+      <button class="btn primary">Войти</button>
     </form>
     <p id="notice" role="status"></p>
     <main hidden>
-      <section class="hero" id="tasks">
-        <div class="label">01 &nbsp;/&nbsp; Задачи · последние 100 вызовов модели</div>
-        <h1>
-          Что хотели сделать
-          <br />
-          <em>и не смогли?</em>
-        </h1>
-        <p>
-          Веб-аналитика считает визиты и пути. Здесь — то, что просили словами: чем закончился
-          каждый запрос, сколько он стоил и кто помог.
-        </p>
-        <div class="goalline">
+      <aside class="side">
+        <a class="brand" href="/">Site Assistant</a>
+        <label>
+          <span class="meta">Проект</span>
           <select aria-label="Проект" id="project"></select>
-          <button id="new" class="ghost" title="Новый проект">Новый проект</button>
-          <button id="refresh" class="ghost" title="Обновить отчёт">Обновить отчёт</button>
-          <button id="logout" class="ghost">Выйти</button>
+        </label>
+        <div class="side-actions">
+          <button id="new" class="btn sm">Новый проект</button>
+          <button id="refresh" class="btn sm">Обновить</button>
         </div>
-        <div id="tasklist" role="status" aria-atomic="false"></div>
-      </section>
-      <section id="spend">
-        <div class="label">02 &nbsp;/&nbsp; Расход</div>
-        <h2>
-          Токены
-          <em>и деньги</em>
-        </h2>
-        <p id="total"></p>
-        <div id="usage"></div>
-      </section>
-      <section id="actions">
-        <div class="label">03 &nbsp;/&nbsp; Действия · 30 дней</div>
-        <h2>
-          Кто что
-          <em>делал</em>
-        </h2>
-        <select aria-label="Источник" id="author">
-          <option value="">Все источники</option>
-          <option value="human">Человек</option>
-          <option value="agent">Агент</option>
-          <option value="widget">Виджет</option>
-          <option value="unknown">Неизвестно</option>
-        </select>
-        <div id="events"></div>
-        <button id="export" class="ghost">Выгрузить JSON</button>
-      </section>
-      <section id="setup">
-        <div class="label">04 &nbsp;/&nbsp; Настройки</div>
-        <h2>
-          Проект
-          <em>без сюрпризов</em>
-        </h2>
-        <form id="settings">
-          <label>
-            <span class="meta">Адрес сайта без пути</span>
-            <input name="origin" type="url" required />
-          </label>
-          <label>
-            <span class="meta">Имя помощника</span>
-            <input name="name" required />
-          </label>
-          <label>
-            <span class="meta">Модель</span>
-            <select name="model" id="models"></select>
-          </label>
-          <label>
-            <span class="meta">Инструкции владельца</span>
-            <textarea rows="3" name="instructions"></textarea>
-          </label>
-          <div class="spread">
-            <label>
-              <span class="meta">Токенов в месяц</span>
-              <input name="monthly" type="number" min="1" required />
-            </label>
-            <label>
-              <span class="meta">Токенов на задачу</span>
-              <input name="per_task" type="number" min="1" required />
-            </label>
-            <label>
-              <span class="meta">Максимум шагов</span>
-              <input name="steps" type="number" min="1" max="30" required />
-            </label>
+        <nav aria-label="Разделы">
+          <a href="#overview" aria-current="true">Обзор</a>
+          <a href="#tasks">Задачи</a>
+          <a href="#spend">Расход</a>
+          <a href="#actions">Действия</a>
+          <a href="#setup">Настройки</a>
+        </nav>
+        <div class="side-foot">
+          <a href="/">Демонстрация</a>
+          <a href="/landing2">О продукте</a>
+          <button id="logout" class="btn sm">Выйти</button>
+        </div>
+      </aside>
+      <div class="content">
+        <header class="bar">
+          <div>
+            <p class="k">Кабинет</p>
+            <h1 id="heading">Обзор</h1>
           </div>
-          <small>
-            До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в
-            резерве.
-          </small>
-          <div class="spread">
-            <label>
-              <input type="checkbox" name="enabled" />
-              Включён
-            </label>
-            <label>
-              <input name="analytics" type="checkbox" />
-              Аналитика кликов
-            </label>
-            <label>
-              <input name="confirm" type="checkbox" />
-              Подтверждать нажатия кнопок
-            </label>
+          <p class="meta">последние 30 дней</p>
+        </header>
+        <section id="overview">
+          <div class="kpis">
+            <div class="kpi">
+              <span class="k">Задачи</span>
+              <b id="k-tasks">0</b>
+              <small>в журнале</small>
+            </div>
+            <div class="kpi">
+              <span class="k">Решено</span>
+              <b id="k-ok">0</b>
+              <small>подтверждено</small>
+            </div>
+            <div class="kpi">
+              <span class="k">Ошибки</span>
+              <b id="k-bad">0</b>
+              <small>явные сбои</small>
+            </div>
+            <div class="kpi">
+              <span class="k">Без проверки</span>
+              <b id="k-none">0</b>
+              <small>исход неизвестен</small>
+            </div>
+            <div class="kpi">
+              <span class="k">Расход</span>
+              <b id="k-usd">$0</b>
+              <small>за период</small>
+            </div>
           </div>
-          <button class="cta">Сохранить настройки</button>
-          <code id="snippet"></code>
-        </form>
-      </section>
+          <div class="panel">
+            <div class="row">
+              <span class="k">Бюджет токенов</span>
+              <p id="total"></p>
+            </div>
+            <div class="track">
+              <i id="budget"></i>
+            </div>
+          </div>
+          <div class="panel">
+            <span class="k">Токены по дням</span>
+            <div class="days" id="days"></div>
+          </div>
+          <div class="panel">
+            <span class="k">Действия по источникам</span>
+            <div id="sources"></div>
+          </div>
+          <div class="panel">
+            <span class="k">Сайт · веб-аналитика</span>
+            <p class="hint">
+              Визиты, источники и воронки придут из OpenPanel. Пока он не подключён, наши отчёты
+              работают независимо.
+            </p>
+          </div>
+        </section>
+        <section id="tasks">
+          <h2>Задачи</h2>
+          <p class="hint">
+            Последние 100 вызовов модели, сгруппированные по задаче. Нажмите на строку, чтобы
+            увидеть шаги.
+          </p>
+          <div class="task head">
+            <span class="k">Задача</span>
+            <span class="k">Исход</span>
+            <span class="k">Вызовы и токены</span>
+            <span class="k hide-sm">Стоимость</span>
+            <span class="k hide-sm">Последний запрос</span>
+          </div>
+          <div id="tasklist" role="status" aria-atomic="false"></div>
+        </section>
+        <section id="spend">
+          <h2>Расход</h2>
+          <p class="hint">Использовано и зарезервировано по дням и моделям.</p>
+          <div id="usage"></div>
+        </section>
+        <section id="actions">
+          <h2>Действия · 30 дней</h2>
+          <p class="hint">Кто что делал на сайте: человек, агент, виджет.</p>
+          <select aria-label="Источник" id="author">
+            <option value="">Все источники</option>
+            <option value="human">Человек</option>
+            <option value="agent">Агент</option>
+            <option value="widget">Виджет</option>
+            <option value="unknown">Неизвестно</option>
+          </select>
+          <div id="events"></div>
+          <button id="export" class="btn">Выгрузить JSON</button>
+        </section>
+        <section id="setup">
+          <h2>Настройки</h2>
+          <form id="settings">
+            <div class="fields">
+              <label>
+                Адрес сайта без пути
+                <input name="origin" type="url" required />
+              </label>
+              <label>
+                Имя помощника
+                <input name="name" required />
+              </label>
+              <label>
+                Модель
+                <select name="model" id="models"></select>
+              </label>
+              <label>
+                Токенов в месяц
+                <input name="monthly" type="number" min="1" required />
+              </label>
+              <label>
+                Токенов на задачу
+                <input name="per_task" type="number" min="1" required />
+              </label>
+              <label>
+                Максимум шагов
+                <input name="steps" type="number" min="1" max="30" required />
+              </label>
+            </div>
+            <label class="wide">
+              Инструкции владельца
+              <textarea rows="3" name="instructions"></textarea>
+            </label>
+            <small class="note">
+              До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в
+              резерве.
+            </small>
+            <div class="checks">
+              <label>
+                <input type="checkbox" name="enabled" />
+                Включён
+              </label>
+              <label>
+                <input name="analytics" type="checkbox" />
+                Аналитика кликов
+              </label>
+              <label>
+                <input name="confirm" type="checkbox" />
+                Подтверждать нажатия кнопок
+              </label>
+            </div>
+            <button class="btn primary">Сохранить настройки</button>
+            <code id="snippet"></code>
+          </form>
+        </section>
+      </div>
     </main>
-    <footer>
-      <span>Аналитика: визиты считает ваш Umami; здесь — задачи и подтверждённые результаты.</span>
-      <a href="/">Демонстрация</a>
-    </footer>
-    <script>
-      const $ = (s) => document.querySelector(s),
-        form = $('#settings'),
-        project = $('#project');
-      let token, projects, report, models;
-      async function api(path = '', data) {
-        const r = await fetch('/admin/projects' + path, {
-          cache: 'no-store',
-          method: data ? 'POST' : 'GET',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: data ? JSON.stringify(data) : undefined,
-        });
-        if (!r.ok) throw Error(await r.text());
-        return r.json();
-      }
-      const run = (fn) => async (e) => {
-        e?.preventDefault();
-        $('#notice').textContent = '';
-        try {
-          await fn();
-        } catch (err) {
-          $('#notice').textContent = err.message;
-        }
-      };
-      function table(name, cols, rows) {
-        const t = document.createElement('table');
-        for (const cells of [cols, ...rows]) {
-          const tr = t.insertRow();
-          for (const c of cells) tr.insertCell().textContent = c;
-        }
-        $(name).replaceChildren(t);
-        if (!rows.length) $(name).textContent = 'Пока нет данных';
-      }
-      const labels = {
-        human: 'Человек',
-        agent: 'Агент',
-        unknown: 'Неизвестно',
-        widget: 'Виджет',
-        start: 'Начало',
-        verified: 'Проверено',
-        paused: 'Перехват',
-        click: 'Клик',
-        stop: 'Стоп',
-        failed: 'Ошибка',
-        answer: 'Ответ',
-        change: 'Изменение',
-      };
-      function events() {
-        table(
-          '#events',
-          ['Источник', 'Действие', 'Экран', 'Цель', 'Число', 'Сессии'],
-          report.events
-            .filter((e) => !$('#author').value || e.author === $('#author').value)
-            .map((e) => [labels[e.author], labels[e.kind], e.screen, e.target, e.count, e.visits]),
-        );
-      }
-      function tasks() {
-        const wrap = $('#tasklist');
-        wrap.replaceChildren();
-        const groups = new Map();
-        for (const call of report.trace) {
-          const key = call.task && call.task !== 'none' ? call.task : call.operation;
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key).unshift(call);
-        }
-        const rows = [...groups.entries()].sort((a, b) => b[1][0].at - a[1][0].at);
-        for (const [key, calls] of rows) {
-          const first = calls[0];
-          const input = calls.reduce((n, c) => n + (c.input ?? 0), 0);
-          const output = calls.reduce((n, c) => n + (c.output ?? 0), 0);
-          const usd = calls.reduce((n, c) => n + (c.cost ?? 0), 0) / 1e6;
-          const box = document.createElement('article');
-          box.className = 'task';
-          const line = document.createElement('div');
-          line.className = 'spread';
-          const goal = document.createElement('p');
-          goal.className = 'goal';
-          goal.textContent = `Задача · ${new Date(first.at * 1000).toLocaleString('ru-RU')}`;
-          box.dataset.task = key;
-          const chip = document.createElement('span');
-          chip.className =
-            'chip' +
-            (first.outcome === 'verified' ? ' ok' : first.outcome === 'failed' ? ' bad' : '');
-          chip.textContent = first.outcome
-            ? (labels[first.outcome] ?? first.outcome)
-            : 'Без подтверждения';
-          line.append(goal, chip);
-          box.append(line);
-          const details = document.createElement('details');
-          const summary = document.createElement('summary');
-          summary.className = 'meta';
-          summary.textContent = `${calls.length} вызов(ов) · токены ${input || '—'} → ${output || '—'} · $${usd.toFixed(6)} · ${new Date(first.at * 1000).toLocaleString('ru-RU')}`;
-          details.append(summary);
-          for (const [i, c] of calls.entries()) {
-            const step = document.createElement('p');
-            const price = c.cost != null ? `$${(c.cost / 1e6).toFixed(6)}` : '—';
-            step.textContent = `${i + 1}. ${c.status ? `HTTP ${c.status}` : 'Ошибка сети'} · ${c.ms} мс · сообщений: ${c.messages} · изображений: ${c.images} · предложено: ${c.tools.join(', ') || '—'} · запрошено: ${c.requested.join(', ') || '—'} · токены: ${c.input ?? '—'} → ${c.output ?? '—'} · ${price}`;
-            if (c.completed)
-              step.textContent = `На предыдущем шаге выполнено: ${c.completed}. ${step.textContent}`;
-            details.append(step);
-          }
-          box.append(details);
-          wrap.append(box);
-        }
-        if (!rows.length) {
-          wrap.className = 'empty';
-          wrap.textContent = 'Пока нет задач — попробуйте помощника на демо-странице.';
-        }
-      }
-      async function refresh() {
-        const id = project.value;
-        const data = await api('/' + id);
-        if (id !== project.value) return;
-        report = data;
-        events();
-        tasks();
-        $('#total').textContent =
-          `Использовано и зарезервировано: ${report.usage.reduce((n, x) => n + x.budget_used, 0)} из ${projects[id].monthly} токенов`;
-        table(
-          '#usage',
-          ['Дата', 'Модель', 'Задач', 'Вход', 'Выход', 'В резерве, шт.', 'USD'],
-          report.usage.map((u) => [
-            u.day,
-            u.model,
-            u.tasks,
-            u.input,
-            u.output,
-            u.pending,
-            (u.micro_usd / 1e6).toFixed(6),
-          ]),
-        );
-      }
-      async function select() {
-        const id = project.value;
-        for (const [k, v] of Object.entries(projects[id])) {
-          const el = form.elements.namedItem(k);
-          if (el) el[el.type === 'checkbox' ? 'checked' : 'value'] = v;
-        }
-        $('#snippet').textContent =
-          `<script async src="${location.origin}/v1.js" data-project="${id}"><\/script>`;
-        await refresh();
-      }
-      $('#login').onsubmit = run(async () => {
-        token = $('#key').value;
-        const d = await api();
-        projects = d.projects;
-        models = d.models;
-        $('#key').value = '';
-        $('#login').hidden = true;
-        $('main').hidden = false;
-        for (const id of Object.keys(projects))
-          project.add(new Option(`${projects[id].origin} · ${id}`, id));
-        for (const m of d.models) $('#models').add(new Option(m.model, m.model));
-        await select();
-      });
-      $('#new').onclick = run(async () => {
-        const id = crypto.randomUUID();
-        projects[id] = {
-          ...projects[project.value],
-          origin: '',
-          instructions: '',
-          analytics: false,
-          enabled: false,
-        };
-        project.add(new Option('Новый сайт', id));
-        project.value = id;
-        await select();
-        $('#snippet').textContent = 'Сохраните проект, чтобы получить код.';
-      });
-      form.onsubmit = run(async () => {
-        const id = project.value;
-        const p = Object.fromEntries(
-          [...form.elements]
-            .filter((e) => e.name)
-            .map((e) => [
-              e.name,
-              e.type === 'checkbox' ? e.checked : e.type === 'number' ? e.valueAsNumber : e.value,
-            ]),
-        );
-        await api('/' + id, p);
-        projects[id] = p;
-        project.selectedOptions[0].textContent = `${p.origin} · ${id}`;
-        await select();
-        $('#notice').textContent = 'Сохранено';
-      });
-      project.onchange = run(select);
-      $('#refresh').onclick = run(refresh);
-      $('#logout').onclick = () => location.reload();
-      $('#author').onchange = events;
-      $('#export').onclick = () => {
-        const a = document.createElement('a');
-        a.download = 'report.json';
-        a.href = URL.createObjectURL(
-          new Blob([JSON.stringify(report)], { type: 'application/json' }),
-        );
-        a.click();
-        URL.revokeObjectURL(a.href);
-      };
-    </script>
   </body>
 </html>
