@@ -88,6 +88,15 @@ export async function checkCatalog({ p, ask, finished, calls, site }) {
   await finished();
   assert.ok(calls.at(-1).tools.some((t) => t.function.name === 'browser_highlight'));
   assert.ok(await p.locator('[aria-label=Город]').evaluate((el) => el.getAnimations().length > 0));
+  await p.selectOption('#approve', 'auto');
+  const before = calls.length;
+  await ask('Цвет рисунка?', 'explain');
+  await finished();
+  assert.equal(
+    calls.slice(before).filter((c) => JSON.stringify(c).includes('data:image/')).length,
+    1,
+  );
+  await p.selectOption('#approve', 'standard');
 }
 
 export async function checkMobileAction({ p, ask, finished, site }) {
@@ -120,7 +129,42 @@ export async function checkCorrection({ p, ask, site, calls }) {
   assert.equal(calls.length - start, 2, await p.innerText('#feed'));
   assert.equal(calls.at(-1).messages.at(-1).role, 'tool');
   assert.match(await p.innerText('#prompt'), /Записать/);
+  assert.ok(await p.isDisabled('#approve'));
+  assert.deepEqual(await p.locator('#approve option').allTextContents(), [
+    'Полный доступ',
+    'Обычный',
+    'С подтверждением',
+  ]);
   await p.click('#stop');
+  await p.selectOption('#approve', 'auto');
+  await p.reload();
+  await p.click('#launcher');
+  assert.equal(await p.inputValue('#approve'), 'auto');
+  await p.evaluate(() => {
+    document.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      document.title = 'saved';
+    };
+  });
+  await ask(save);
+  await p.locator('#send:enabled, #question:visible').first().waitFor();
+  assert.equal(await p.title(), 'saved');
+  await p.selectOption('#approve', 'always');
+  await ask('Включи доставку');
+  await p.locator('#question:visible').waitFor();
+  assert.equal(await p.isChecked('[data-sa-id=shipping]'), false);
+  await p.click('#stop');
+  await p.selectOption('#approve', 'standard');
+  await p.emulateMedia({ colorScheme: 'dark' });
+  const background = () =>
+    p.locator('#panel').evaluate((el) => getComputedStyle(el).backgroundColor);
+  const dark = await background();
+  await p.emulateMedia({ colorScheme: 'light' });
+  assert.notEqual(await background(), dark);
+  await p.evaluate(() => (document.documentElement.style.colorScheme = 'dark'));
+  await p.click('#close');
+  await p.click('#launcher');
+  assert.equal(await background(), dark);
 }
 
 export async function checkDisconnect({ p, ask, finished, site, calls }) {

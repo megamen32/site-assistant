@@ -70,6 +70,15 @@ async function install(script: HTMLScriptElement, project: string) {
   const part = (s: string) => get(s, HTMLElement);
   const goal = get('#goal', HTMLTextAreaElement);
   const mode = get('#mode', HTMLSelectElement);
+  const approval = get('#approve', HTMLSelectElement);
+  const savedApproval = session.get(':approval');
+  if (savedApproval === 'auto' || savedApproval === 'always') approval.value = savedApproval;
+  approval.onchange = () => session.set(':approval', approval.value);
+  const syncTheme = () => {
+    mount.style.colorScheme =
+      getComputedStyle(document.body).colorScheme === 'normal' ? 'light dark' : 'inherit';
+  };
+  syncTheme();
   const form = get('form', HTMLFormElement);
   const send = get('#send', HTMLButtonElement);
   const question = part('#question');
@@ -84,6 +93,7 @@ async function install(script: HTMLScriptElement, project: string) {
   let issuing: Element | null = null;
 
   function setOpen(on: boolean) {
+    syncTheme();
     part('#panel').hidden = !on;
     launcher.hidden = on;
     (on ? goal : launcher).focus();
@@ -95,6 +105,7 @@ async function install(script: HTMLScriptElement, project: string) {
     if (!running) part('#panel').classList.remove('acting', 'above');
     send.disabled = running;
     mode.disabled = running;
+    approval.disabled = running;
     part('#stop').hidden = !running;
   }
   function stop(reason = 'Остановлено', kind: Kind = 'stop') {
@@ -139,6 +150,7 @@ async function install(script: HTMLScriptElement, project: string) {
     guided?: { t: Target; value: Step['value'] },
     preview?: string,
   ) {
+    if (!guided && approval.value === 'auto') return Promise.resolve();
     question.hidden = false;
     part('#prompt').textContent = prompt;
     if (preview) {
@@ -205,7 +217,7 @@ async function install(script: HTMLScriptElement, project: string) {
     panel.classList.toggle('above', y > innerHeight / 2);
     status(node.name);
     if (decision === 'guide') return waitHuman(run, promptFor(t.node, value, true), { t, value });
-    if (decision === 'confirm' || (t.group && !confirmed))
+    if (approval.value === 'always' || decision === 'confirm' || (t.group && !confirmed))
       await waitHuman(run, promptFor(t.node, value, false));
     await delay(370);
     assertRunning(run);
@@ -268,7 +280,7 @@ async function install(script: HTMLScriptElement, project: string) {
             first?.group &&
             task.mode === 'do' &&
             steps.every((s) => targets.get(s.id)?.group === first.group);
-          if (batch && first) {
+          if (batch && first && approval.value === 'standard') {
             status('Жду подтверждения');
             const label =
               typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
