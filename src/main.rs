@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod agent_probe;
 mod policy;
 mod store;
 use axum::{
