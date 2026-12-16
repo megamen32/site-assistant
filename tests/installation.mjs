@@ -109,8 +109,34 @@ try {
   await p.locator('#launcher').waitFor();
   const check = p.locator('[data-sa-id=shipping]'),
     city = p.locator('[data-sa-id=city]');
+  const widget = p.locator('site-assistant-widget');
+  const sent = [];
+  p.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().endsWith('/events')) sent.push(...req.postDataJSON());
+  });
+  // Withdraw while the first click is queued, then click once more while opted out.
+  await widget.evaluate((el) => {
+    el.addEventListener(
+      'site-assistant:event',
+      () => el.dispatchEvent(new CustomEvent('site-assistant:consent', { detail: false })),
+      { once: true },
+    );
+  });
   await check.click();
   await check.click();
+  await widget.evaluate((el) =>
+    el.dispatchEvent(new CustomEvent('site-assistant:consent', { detail: true })),
+  );
+  await p.click('[data-sa-private]');
+  await p.click('[type=password]');
+  const delivered = p.waitForResponse((r) => r.url().endsWith('/events') && sent.length >= 2);
+  await check.click();
+  await check.click();
+  await delivered;
+  assert.deepEqual(
+    sent.map((e) => e.target),
+    ['shipping', 'shipping'],
+  );
   assert.equal(prompts.length, 0);
   await p.click('#launcher');
   const ask = async (goal, mode = 'do') => {

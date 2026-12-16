@@ -2,6 +2,8 @@
 mod agent_probe;
 mod policy;
 mod store;
+#[cfg(test)]
+mod umami_probe;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State},
