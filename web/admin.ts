@@ -334,16 +334,22 @@ function mount() {
   const form = el<HTMLFormElement>('#settings'),
     project = el<HTMLSelectElement>('#project'),
     notice = el('#notice');
-  let token = '';
+  const login = el<HTMLFormElement>('#login');
+  const headers = { 'X-Site-Assistant': 'admin', 'Content-Type': 'application/json' };
   let projects: Record<string, Project> = {};
   let report: Report | null = null;
   const api = async (path = '', data?: Project): Promise<unknown> => {
     const r = await fetch('/admin/projects' + path, {
       cache: 'no-store',
       method: data ? 'POST' : 'GET',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers,
       body: data ? JSON.stringify(data) : undefined,
     });
+    if (r.status === 403) {
+      login.hidden = false;
+      if (!el('main').hidden) location.reload();
+      throw Error('');
+    }
     if (!r.ok) throw Error(await r.text());
     return r.json();
   };
@@ -380,17 +386,29 @@ function mount() {
     );
     await refresh();
   };
-  el<HTMLFormElement>('#login').onsubmit = run(async () => {
-    token = el<HTMLInputElement>('#key').value;
+  const open = async () => {
     const d = (await api()) as Catalog;
     projects = d.projects;
-    el<HTMLInputElement>('#key').value = '';
-    el('#login').hidden = true;
+    login.reset();
+    login.hidden = true;
     el('main').hidden = false;
     for (const [id, p] of Object.entries(projects))
       project.add(new Option(`${p.origin} · ${id}`, id));
     for (const m of d.models) el<HTMLSelectElement>('#models').add(new Option(m.model, m.model));
     await select();
+  };
+  login.onsubmit = run(async () => {
+    const r = await fetch('/admin/session', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(Object.fromEntries(new FormData(login))),
+    });
+    if (!r.ok) throw Error(await r.text());
+    await open();
+  });
+  void open().catch((err: Error) => {
+    login.hidden = !el('main').hidden;
+    notice.textContent = err.message;
   });
   el('#new').onclick = run(async () => {
     const base = projects[project.value];
@@ -422,7 +440,11 @@ function mount() {
   });
   project.onchange = run(select);
   el('#refresh').onclick = run(refresh);
-  el('#logout').onclick = () => location.reload();
+  el('#logout').onclick = run(async () => {
+    const r = await fetch('/admin/session', { method: 'DELETE', headers });
+    if (!r.ok) throw Error(await r.text());
+    location.reload();
+  });
   el<HTMLSelectElement>('#author').onchange = () => {
     if (report) renderEvents(report, el<HTMLSelectElement>('#author').value);
   };

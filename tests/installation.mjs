@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
@@ -108,12 +108,20 @@ const site = await listen((req, res) => {
 });
 const token = crypto.randomUUID();
 const dev = await mkdtemp(join(tmpdir(), 'byok-'));
-const service = spawn(process.env.BIN || 'target/debug/site-assistant', [], {
+const binary = process.env.BIN || 'target/debug/site-assistant';
+const database = join(dev, 'test.sqlite');
+const password = crypto.randomUUID().slice(0, 12);
+execFileSync(binary, ['--set-password'], {
+  env: { ...process.env, DB_PATH: database },
+  input: password,
+  timeout: 5000,
+});
+const service = spawn(binary, [], {
   env: {
     ...process.env,
     LISTEN: '127.0.0.1:0',
     SITE_ORIGIN: 'https://demo.invalid',
-    DB_PATH: ':memory:',
+    DB_PATH: database,
     ADMIN_TOKEN: token,
     DEV_DIR: dev,
     TEST_PROVIDER_KEY: token,
@@ -152,7 +160,26 @@ try {
   owner.setDefaultTimeout(5000);
   await owner.goto(base + '/admin');
   assert.equal((await fetch(base + '/admin/projects')).status, 403);
-  await owner.fill('#key', token);
+  await owner.fill('#username', 'admin');
+  await owner.fill('#password', 'wrong');
+  await owner.click('#login button');
+  await owner.getByText('Неверный логин или пароль').waitFor();
+  await owner.fill('#password', password);
+  await owner.click('#login button');
+  await owner.locator('#logout').waitFor();
+  const saved = await owner.context().storageState();
+  const cookie = saved.cookies.find((c) => c.name === 'sa_session');
+  assert.ok(cookie?.httpOnly && cookie.expires > Date.now() / 1000 + 29 * 86400);
+  assert.equal(cookie.sameSite, 'Strict');
+  const reopened = await browser.newPage({ storageState: saved });
+  await reopened.goto(base + '/admin');
+  await reopened.click('#logout', { timeout: 5000 });
+  await reopened.locator('#login:visible').waitFor({ timeout: 5000 });
+  await reopened.close();
+  await owner.reload();
+  await owner.locator('#login:visible').waitFor();
+  await owner.fill('#username', 'admin');
+  await owner.fill('#password', password);
   await owner.click('#login button');
   await owner.click('#new');
   const id = await owner.inputValue('#project');
@@ -380,7 +407,7 @@ try {
     '<script ',
     '<script data-settings="false" data-settings-time="true" data-diag-time="true" data-diag-images="false" data-analytics="off" ',
   );
-  await checkFlags({ p, ask, finished, owner, token, site, report, posted });
+  await checkFlags({ p, ask, finished, owner, site, report, posted });
   await checkMarkdown({ p, ask, finished, site });
   await checkMobileAction({ p, ask, finished, site });
   await checkCorrection({ p, ask, site, calls });

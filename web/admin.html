@@ -10,7 +10,7 @@
     <script src="/admin.js" defer></script>
   </head>
   <body>
-    <form id="login">
+    <form id="login" method="post" hidden>
       <div class="brand">
         <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
           <ellipse
@@ -34,10 +34,28 @@
       </div>
       <p class="k">Кабинет владельца</p>
       <label>
-        Ключ владельца сервиса
-        <input type="password" id="key" required autocomplete="off" />
+        Логин
+        <input
+          id="username"
+          name="username"
+          required
+          autocomplete="username"
+          autocapitalize="none"
+          value="admin"
+        />
+      </label>
+      <label>
+        Пароль
+        <input
+          type="password"
+          id="password"
+          name="password"
+          required
+          autocomplete="current-password"
+        />
       </label>
       <button class="btn primary">Войти</button>
+      <small class="note">Вход сохранится на этом устройстве на 30 дней.</small>
     </form>
     <p id="notice" role="status"></p>
     <main hidden>

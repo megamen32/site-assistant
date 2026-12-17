@@ -21,7 +21,7 @@ export async function checkDev(p) {
   await panel.locator('summary').first().click();
 }
 
-export async function checkFlags({ p, ask, finished, owner, token, site, report, posted }) {
+export async function checkFlags({ p, ask, finished, owner, site, report, posted }) {
   const history = await report('shop-dev');
   const verified = history.trace.find(
     (t) => t.outcome === 'verified' && t.requested.includes('act'),
@@ -33,8 +33,6 @@ export async function checkFlags({ p, ask, finished, owner, token, site, report,
   assert.doesNotMatch(JSON.stringify(history.trace), /Казань|test-value|internal-only/);
   assert.ok(!(await report('shop')).trace.some((t) => t.task === verified.task));
   await owner.reload();
-  await owner.fill('#key', token);
-  await owner.click('#login button');
   await owner.selectOption('#project', 'shop-dev');
   const task = owner.locator('#tasklist .task').filter({ hasText: 'Проверено' }).first();
   await task.waitFor();

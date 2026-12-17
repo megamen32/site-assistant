@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod agent_probe;
+mod auth;
 mod gateway;
 mod pages;
 mod policy;
@@ -30,6 +31,8 @@ struct App {
     http: reqwest::Client,
     profiles: Arc<Vec<Provider>>,
     admin: Arc<String>,
+    secure: bool,
+    login_slots: Arc<tokio::sync::Semaphore>,
     slots: Arc<tokio::sync::Semaphore>,
 }
 #[derive(Deserialize)]
@@ -90,7 +93,7 @@ impl App {
         {
             Ok(())
         } else {
-            Err(DENIED)
+            auth::check(self, h)
         }
     }
     fn project(&self, h: &HeaderMap, id: &str) -> Api<Project> {
@@ -336,6 +339,10 @@ async fn main() {
         return pages::export_widget();
     }
     let bind = env::var("LISTEN").unwrap_or("127.0.0.1:37878".into());
+    let path = env::var("DB_PATH").unwrap_or("site.sqlite".into());
+    if env::args().nth(1).as_deref() == Some("--set-password") {
+        return auth::set_password(&path).expect("set owner password");
+    }
     let origin = env::var("SITE_ORIGIN").unwrap_or_else(|_| format!("http://{bind}"));
     let profiles:Vec<Provider>=serde_json::from_str(&env::var("PROVIDERS").unwrap_or_else(|_|r#"[{"model":"qwen3.5:4b","url":"http://127.0.0.1:11434/v1/chat/completions"},{"model":"qwen3.5:2b","url":"http://127.0.0.1:11434/v1/chat/completions"}]"#.into())).expect("PROVIDERS must be a JSON array");
     assert!(
@@ -345,18 +352,16 @@ async fn main() {
                 && (m.key_env.is_empty() || env::var(&m.key_env).is_ok())),
         "missing provider settings"
     );
-    let db = init(
-        &env::var("DB_PATH").unwrap_or("site.sqlite".into()),
-        &origin,
-        &profiles[0].model,
-    )
-    .expect("database");
+    let db = init(&path, &origin, &profiles[0].model).expect("database");
+    auth::init(&db).expect("owner database");
     let token = env::var("ADMIN_TOKEN").unwrap_or_default();
     assert!(token.is_empty() || token.len() >= 32);
     let state = App {
         db: Arc::new(Mutex::new(db)),
         profiles: Arc::new(profiles),
         admin: Arc::new(token),
+        secure: origin.starts_with("https://"),
+        login_slots: Arc::new(tokio::sync::Semaphore::new(2)),
         slots: Arc::new(tokio::sync::Semaphore::new(3)),
         http: reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
@@ -373,6 +378,7 @@ async fn main() {
     let router = Router::new()
         .merge(public)
         .merge(pages::routes())
+        .route("/admin/session", post(auth::login).delete(auth::logout))
         .route("/admin/projects", get(admin))
         .route("/admin/projects/{id}", post(save).get(stats))
         .route("/health", get(|| async { "ready" }))
