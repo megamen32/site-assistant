@@ -19,6 +19,8 @@ running widget before claiming a feature is available.
   independently verified before changing behavior. A model reply is not a receipt.
 - Use synthetic fixtures, including an unannotated page, and follow
   [the contribution checks](CONTRIBUTING.md) and [live checks](docs/setup.md).
+- Run the checks locally and report their results as soon as they are available.
+  Track required GitHub CI separately in parallel and fix any failures.
 
 For new decisions, add a numbered record in `docs/adr/` and link it in the [index](docs/adr/AGENTS.md).
 Include status, date, `**Touches:**` with paths relative to this repository,
