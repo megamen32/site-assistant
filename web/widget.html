@@ -111,10 +111,13 @@
     max-width: none;
     text-overflow: ellipsis;
   }
+  #approve {
+    flex-wrap: wrap;
+  }
   #approve button {
-    flex: 1 1 auto;
+    flex: 1 0 min-content;
     padding: 5px;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
     line-height: 1.2;
   }
   #approve [aria-pressed='true'] {
