@@ -12,6 +12,7 @@ import {
 } from './turns.mjs';
 import { checkLanding } from './landing.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
+import { checkSharing, checkHistory } from './continuity.mjs';
 import { checkMarkdown, markdownAnswer } from './markdown.mjs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -412,6 +413,8 @@ try {
   await checkMobileAction({ p, ask, finished, site });
   await checkCorrection({ p, ask, site, calls });
   await checkDisconnect({ p, ask, finished, site, calls });
+  await checkHistory({ p, ask, finished, site, calls });
+  await checkSharing({ owner, browser, base });
   assert.equal(writes, 0);
   assert.deepEqual(errors, []);
   console.log('PASS: installation, modes, privacy, budgets, channels and grouped actions');

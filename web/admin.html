@@ -32,7 +32,7 @@
         </svg>
         Site Assistant
       </div>
-      <p class="k">Кабинет владельца</p>
+      <p class="k" id="login-title">Вход в кабинет</p>
       <label>
         Логин
         <input
@@ -41,7 +41,6 @@
           required
           autocomplete="username"
           autocapitalize="none"
-          value="admin"
         />
       </label>
       <label>
@@ -95,6 +94,7 @@
           <a href="#spend">Расход</a>
           <a href="#actions">Действия</a>
           <a href="#setup">Настройки</a>
+          <a href="#access">Доступ</a>
         </nav>
         <div class="side-foot">
           <a href="/">Демонстрация</a>
@@ -197,6 +197,19 @@
           </select>
           <div id="events"></div>
           <button id="export" class="btn">Выгрузить JSON</button>
+        </section>
+        <section id="access">
+          <h2>Доступ к проекту</h2>
+          <p>Гость увидит отчёты и расходы выбранного проекта. Логин и пароль он задаст сам.</p>
+          <button class="btn primary" id="invite">Пригласить по ссылке</button>
+          <div id="invitation" hidden>
+            <label>
+              Одноразовая ссылка на 24 часа
+              <input readonly id="invite-url" />
+            </label>
+            <button class="btn sm" id="copy-link">Скопировать</button>
+          </div>
+          <div id="viewers"></div>
         </section>
         <section id="setup">
           <h2>Настройки</h2>

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fresh } from './continuity.mjs';
 
 const question = 'Покажи **пример**';
 const answer = `Я — помощник сайта.
@@ -24,7 +25,7 @@ export async function checkMarkdown({ p, ask, finished, site }) {
   await p.setViewportSize({ width: 360, height: 740 });
   for (const path of ['/', '/?sa=dev']) {
     await p.goto(site.origin + path);
-    await p.click('#launcher');
+    await fresh(p);
     await ask(question, 'explain');
     await finished();
     assert.equal(await p.locator('#feed .user').last().innerText(), question);

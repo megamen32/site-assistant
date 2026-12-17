@@ -9,6 +9,8 @@ import {
   type Step,
 } from './actions';
 import { analytics, connect, storage, type Kind } from './api';
+import { chats } from './chats';
+import type { Line } from './feed';
 import { diagnostics } from './diagnostics';
 import { messages } from './feed';
 import {
@@ -37,7 +39,8 @@ async function install(script: HTMLScriptElement, project: string) {
   if (document.querySelector('site-assistant-widget')) return;
   const url = new URL(`/v1/${project}/`, script.src);
   const api = connect(url);
-  const session = storage(script.dataset.storage === 'off' ? null : `sa:${url.origin}:${project}`);
+  const key = script.dataset.storage === 'off' ? null : `sa:${url.origin}:${project}`;
+  const session = storage(key);
   const mount = document.createElement('site-assistant-widget');
   const root = mount.attachShadow({ mode: 'open' });
   document.body.append(mount);
@@ -70,10 +73,19 @@ async function install(script: HTMLScriptElement, project: string) {
   const part = (s: string) => get(s, HTMLElement);
   const goal = get('#goal', HTMLTextAreaElement);
   const mode = get('#mode', HTMLSelectElement);
-  const approval = get('#approve', HTMLSelectElement);
-  const savedApproval = session.get(':approval');
-  if (savedApproval === 'auto' || savedApproval === 'always') approval.value = savedApproval;
-  approval.onchange = () => session.set(':approval', approval.value);
+  const buttons = root.querySelectorAll<HTMLButtonElement>('#approve button');
+  let approval = 'standard';
+  function chooseApproval(value: string | null) {
+    approval = value === 'auto' || value === 'always' ? value : 'standard';
+    for (const button of buttons)
+      button.setAttribute('aria-pressed', String(button.value === approval));
+  }
+  chooseApproval(session.get(':approval'));
+  for (const button of buttons)
+    button.onclick = () => {
+      chooseApproval(button.value);
+      session.set(':approval', approval);
+    };
   const syncTheme = () => {
     mount.style.colorScheme =
       getComputedStyle(document.body).colorScheme === 'normal' ? 'light dark' : 'inherit';
@@ -82,21 +94,36 @@ async function install(script: HTMLScriptElement, project: string) {
   const form = get('form', HTMLFormElement);
   const send = get('#send', HTMLButtonElement);
   const question = part('#question');
-  const { say, answer: reply } = messages(
-    part('#feed'),
-    new URL(dev ? '/dev-markdown.js' : '/markdown.js', url),
+  let previous: Line[] = [];
+  const {
+    say,
+    answer: reply,
+    render,
+  } = messages(part('#feed'), new URL(dev ? '/dev-markdown.js' : '/markdown.js', url), (line) =>
+    threads.save(line),
   );
+  const threads = chats(root, key && key + ':chats', session, (lines) => {
+    chat = undefined;
+    previous = lines.slice(-12);
+    render(lines);
+    goal.value = '';
+    trace.reset();
+    part('#usage').textContent = '';
+    status('Готов помочь');
+  });
   const yes = part('#yes');
   const launcher = part('#launcher');
   let active: Run | null = null;
   let guide: Guide | null = null;
   let issuing: Element | null = null;
 
-  function setOpen(on: boolean) {
+  function setOpen(on: boolean, focus = true) {
     syncTheme();
     part('#panel').hidden = !on;
     launcher.hidden = on;
-    (on ? goal : launcher).focus();
+    session.set(':open', String(on));
+    if (on) part('#feed').scrollTop = part('#feed').scrollHeight;
+    if (focus) (on ? goal : launcher).focus();
   }
   function status(text: string) {
     part('#status').textContent = text;
@@ -105,7 +132,8 @@ async function install(script: HTMLScriptElement, project: string) {
     if (!running) part('#panel').classList.remove('acting', 'above');
     send.disabled = running;
     mode.disabled = running;
-    approval.disabled = running;
+    for (const button of buttons) button.disabled = running;
+    threads.busy(running);
     part('#stop').hidden = !running;
   }
   function stop(reason = 'Остановлено', kind: Kind = 'stop') {
@@ -150,7 +178,7 @@ async function install(script: HTMLScriptElement, project: string) {
     guided?: { t: Target; value: Step['value'] },
     preview?: string,
   ) {
-    if (!guided && approval.value === 'auto') return Promise.resolve();
+    if (!guided && approval === 'auto') return Promise.resolve();
     question.hidden = false;
     part('#prompt').textContent = prompt;
     if (preview) {
@@ -217,7 +245,7 @@ async function install(script: HTMLScriptElement, project: string) {
     panel.classList.toggle('above', y > innerHeight / 2);
     status(node.name);
     if (decision === 'guide') return waitHuman(run, promptFor(t.node, value, true), { t, value });
-    if (approval.value === 'always' || decision === 'confirm' || (t.group && !confirmed))
+    if (approval === 'always' || decision === 'confirm' || (t.group && !confirmed))
       await waitHuman(run, promptFor(t.node, value, false));
     await delay(370);
     assertRunning(run);
@@ -257,7 +285,7 @@ async function install(script: HTMLScriptElement, project: string) {
     trace.start();
     busy(true);
     part('#usage').textContent = '';
-    say(initial.goal, 'user');
+    if (!initial.done.length) say(initial.goal, 'user');
     if (!initial.done.length) metrics.event('start', 'widget', run.task);
     let task = initial;
     const edits: { target: Target; step: Step }[] = [];
@@ -280,7 +308,7 @@ async function install(script: HTMLScriptElement, project: string) {
             first?.group &&
             task.mode === 'do' &&
             steps.every((s) => targets.get(s.id)?.group === first.group);
-          if (batch && first && approval.value === 'standard') {
+          if (batch && first && approval === 'standard') {
             status('Жду подтверждения');
             const label =
               typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
@@ -317,7 +345,7 @@ async function install(script: HTMLScriptElement, project: string) {
         if (modelId) {
           const agent: typeof import('./agent') = await import(agentUrl.href);
           assertRunning(run);
-          chat ??= agent.conversation(url, modelId, limit);
+          chat ??= agent.conversation(url, modelId, limit, previous);
           const answer = await chat({
             task,
             signal: run.controller.signal,
@@ -398,7 +426,21 @@ async function install(script: HTMLScriptElement, project: string) {
   }
 
   part('strong').textContent = part('#launcher span').textContent = config.name;
-  say('Могу объяснить, показать нужные поля или заполнить их по вашей просьбе.');
+  const restorePanel = () => {
+    const savedMode = session.get(':mode');
+    if (isMode(savedMode)) mode.value = savedMode;
+    setOpen(session.get(':open') === 'true', false);
+  };
+  mode.onchange = () => session.set(':mode', mode.value);
+  restorePanel();
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) {
+      stop();
+      threads.restore();
+      chooseApproval(session.get(':approval'));
+      restorePanel();
+    }
+  });
   launcher.onclick = () => setOpen(true);
   part('#close').onclick = () => setOpen(false);
   part('#stop').onclick = () => stop();

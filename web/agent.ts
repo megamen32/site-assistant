@@ -23,8 +23,17 @@ type Turn = {
   observe?: ObserveCall;
 };
 
-export function conversation(base: URL, modelId: string, limit: number) {
-  let history: ModelMessage[] = [];
+export function conversation(
+  base: URL,
+  modelId: string,
+  limit: number,
+  previous: readonly import('./feed').Line[] = [],
+) {
+  let history: ModelMessage[] = previous.map(({ who, text }) =>
+    who === 'user'
+      ? { role: 'user', content: text.slice(0, 1200) }
+      : { role: 'assistant', content: text.slice(0, 1200) },
+  );
   return async ({ task, signal, tools, refresh, takeImage, acted, observe }: Turn) => {
     let failure: Error | undefined;
     let completed: string | undefined;

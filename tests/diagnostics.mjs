@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fresh } from './continuity.mjs';
 
 export async function checkDev(p) {
   const panel = p.locator('#diagnostics');
@@ -41,7 +42,7 @@ export async function checkFlags({ p, ask, finished, owner, site, report, posted
   assert.match(await task.innerText(), /выполнено: act/);
   for (const dev of [false, true]) {
     await p.goto(site.origin + (dev ? '/?sa=dev' : ''));
-    await p.click('#launcher');
+    await fresh(p);
     const start = posted.length;
     await ask('ты какая модель?');
     await finished();

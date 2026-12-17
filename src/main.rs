@@ -106,7 +106,12 @@ impl App {
 }
 
 async fn admin(State(a): State<App>, h: HeaderMap) -> Js {
-    a.owner(&h)?;
+    if let Some(id) = auth::scope(&a, &h)? {
+        let p = load(&*a.db()?, &id)?;
+        return Ok(Json(
+            json!({"readonly":true,"projects":{(id):{"origin":p.origin,"monthly":p.monthly}},"models":[]}),
+        ));
+    }
     let projects = list(&*a.db()?)?;
     let models: Vec<_> = a
         .profiles
@@ -142,7 +147,9 @@ async fn save(
     Ok(Json(json!({"saved":true})))
 }
 async fn stats(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> Js {
-    a.owner(&h)?;
+    if auth::scope(&a, &h)?.is_some_and(|allowed| allowed != id) {
+        return Err(DENIED);
+    }
     Ok(Json(report(&*a.db()?, &id)?))
 }
 async fn config(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> Js {
@@ -379,6 +386,14 @@ async fn main() {
         .merge(public)
         .merge(pages::routes())
         .route("/admin/session", post(auth::login).delete(auth::logout))
+        .route(
+            "/admin/invite/{project}",
+            get(auth::viewers).post(auth::invite),
+        )
+        .route(
+            "/admin/invite/{project}/{id}",
+            axum::routing::delete(auth::revoke),
+        )
         .route("/admin/projects", get(admin))
         .route("/admin/projects/{id}", post(save).get(stats))
         .route("/health", get(|| async { "ready" }))

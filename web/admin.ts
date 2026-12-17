@@ -1,4 +1,4 @@
-// Кабинет владельца. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
+// Кабинет. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
 type Call = Readonly<{
   task?: string;
   operation?: string;
@@ -41,6 +41,7 @@ type Report = Readonly<{
   events: readonly Action[];
 }>;
 type Catalog = Readonly<{
+  readonly?: boolean;
   projects: Record<string, Project>;
   models: readonly { model: string }[];
 }>;
@@ -362,6 +363,48 @@ function mount() {
       notice.textContent = (err as Error).message;
     }
   };
+  const link = el<HTMLInputElement>('#invite-url');
+  const invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
+  let readonly = false;
+  const access = async (id: string, method = 'GET', suffix = '') => {
+    const r = await fetch('/admin/invite/' + id + suffix, { method, headers, cache: 'no-store' });
+    if (!r.ok) throw Error(await r.text());
+    return r.json();
+  };
+  const viewers = async (id: string) => {
+    const rows: { id: number; name: string | null }[] = await access(id);
+    if (id !== project.value) return;
+    el('#viewers').replaceChildren(
+      ...rows.map((row) => {
+        const line = document.createElement('p');
+        line.className = 'row';
+        line.textContent = row.name ?? 'Ожидает регистрации';
+        const revoke = document.createElement('button');
+        revoke.className = 'btn sm revoke';
+        revoke.textContent = 'Отозвать';
+        revoke.onclick = run(async () => {
+          await access(id, 'DELETE', '/' + row.id);
+          el('#invitation').hidden = true;
+          await viewers(id);
+        });
+        line.append(revoke);
+        return line;
+      }),
+    );
+  };
+  el('#invite').onclick = run(async () => {
+    const id = project.value;
+    const { invite } = await access(id, 'POST');
+    if (id !== project.value) return;
+    link.value = location.origin + '/admin#invite=' + invite;
+    el('#invitation').hidden = false;
+    await viewers(id);
+  });
+  el('#copy-link').onclick = run(async () => {
+    link.select();
+    await navigator.clipboard.writeText(link.value);
+    notice.textContent = 'Ссылка скопирована';
+  });
   const refresh = async () => {
     const id = project.value;
     const data = (await api('/' + id)) as Report;
@@ -371,9 +414,13 @@ function mount() {
     tasks(report);
     renderEvents(report, el<HTMLSelectElement>('#author').value);
     renderUsage(report);
+    if (!readonly) await viewers(id);
   };
   const select = async () => {
     const id = project.value;
+    el('#invitation').hidden = true;
+    el('#viewers').replaceChildren();
+    link.value = '';
     for (const [k, v] of Object.entries(projects[id] ?? {})) {
       const input = form.elements.namedItem(k) as HTMLInputElement | null;
       if (!input) continue;
@@ -389,6 +436,9 @@ function mount() {
   const open = async () => {
     const d = (await api()) as Catalog;
     projects = d.projects;
+    readonly = !!d.readonly;
+    for (const selector of ['#setup', '#access', '#new', 'a[href="#setup"]', 'a[href="#access"]'])
+      el(selector).hidden = readonly;
     login.reset();
     login.hidden = true;
     el('main').hidden = false;
@@ -401,15 +451,22 @@ function mount() {
     const r = await fetch('/admin/session', {
       method: 'POST',
       headers,
-      body: JSON.stringify(Object.fromEntries(new FormData(login))),
+      body: JSON.stringify({ ...Object.fromEntries(new FormData(login)), invite: invitation }),
     });
     if (!r.ok) throw Error(await r.text());
+    if (invitation) history.replaceState(null, '', '/admin');
     await open();
   });
-  void open().catch((err: Error) => {
-    login.hidden = !el('main').hidden;
-    notice.textContent = err.message;
-  });
+  if (invitation) {
+    login.hidden = false;
+    text('#login-title', 'Придумайте логин и пароль');
+    text('#login button', 'Принять приглашение');
+    el<HTMLInputElement>('#password').autocomplete = 'new-password';
+  } else
+    void open().catch((err: Error) => {
+      login.hidden = !el('main').hidden;
+      notice.textContent = err.message;
+    });
   el('#new').onclick = run(async () => {
     const base = projects[project.value];
     if (!base) return;

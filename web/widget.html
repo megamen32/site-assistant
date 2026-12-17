@@ -81,7 +81,7 @@
   header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 0;
+    padding: 9px 13px;
     border-bottom: 1px solid var(--line);
   }
   header strong {
@@ -89,17 +89,38 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  header nav,
   #approve {
-    max-width: 100%;
-    justify-self: start;
-    padding: 4px 0;
-    color: var(--accent);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 4px;
+    font-size: 12px;
+  }
+  header button {
+    padding: 6px 8px;
+    border-radius: 8px;
+    min-height: 32px;
   }
   #close {
-    grid-area: 1 / 2 / 3 / 3;
+    font-size: 18px;
+    min-width: 32px;
+  }
+  #history {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    text-overflow: ellipsis;
+  }
+  #approve button {
+    flex: 1 1 auto;
+    padding: 5px;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  #approve [aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--surface);
+    font-weight: 600;
   }
   #feed {
     flex: 1;
@@ -272,11 +293,28 @@
   <header>
     <strong></strong>
     <button id="close" aria-label="Свернуть">×</button>
-    <select id="approve" aria-label="Режим подтверждения">
-      <option value="auto">Полный доступ</option>
-      <option value="standard" selected>Обычный</option>
-      <option value="always">С подтверждением</option>
-    </select>
+    <div id="approve" role="group" aria-label="Режим подтверждения">
+      <button value="auto" id="full">Полный доступ</button>
+      <button value="standard">Обычный</button>
+      <button value="always">С подтверждением</button>
+    </div>
+    <nav aria-label="Чаты">
+      <select id="history" aria-label="История чатов"></select>
+      <button id="new-chat">+ Новый чат</button>
+      <button id="delete-chat" aria-label="Удалить чат" title="Удалить чат">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          fill="none"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+        </svg>
+      </button>
+    </nav>
   </header>
   <details id="diagnostics" hidden>
     <summary>Диагностика</summary>

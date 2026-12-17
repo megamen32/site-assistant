@@ -164,6 +164,11 @@ export function diagnostics(root: ShadowRoot, script: HTMLScriptElement, dev: bo
   }
   return {
     add,
+    reset() {
+      tasks.length = 0;
+      number = 0;
+      render();
+    },
     start() {
       if (panel.hidden) return;
       tasks.unshift({ title: `Задача ${++number}`, steps: [] });

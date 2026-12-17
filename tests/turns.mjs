@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fresh } from './continuity.mjs';
 
 const save = 'Нажми «Записать»';
 
@@ -23,7 +24,7 @@ export function requestedSteps(messages) {
 
 export async function checkCatalog({ p, ask, finished, calls, site }) {
   await p.goto(site.origin + '/?sa=dev');
-  await p.click('#launcher');
+  await fresh(p);
   await p.evaluate(() => {
     document.querySelector('[data-sa-id=shipping]').onchange = () =>
       document.body.insertAdjacentHTML('beforeend', '<input aria-label="Район">');
@@ -88,7 +89,7 @@ export async function checkCatalog({ p, ask, finished, calls, site }) {
   await finished();
   assert.ok(calls.at(-1).tools.some((t) => t.function.name === 'browser_highlight'));
   assert.ok(await p.locator('[aria-label=Город]').evaluate((el) => el.getAnimations().length > 0));
-  await p.selectOption('#approve', 'auto');
+  await p.click('#full');
   const before = calls.length;
   await ask('Цвет рисунка?', 'explain');
   await finished();
@@ -96,14 +97,14 @@ export async function checkCatalog({ p, ask, finished, calls, site }) {
     calls.slice(before).filter((c) => JSON.stringify(c).includes('data:image/')).length,
     1,
   );
-  await p.selectOption('#approve', 'standard');
+  await p.click('#approve [value=standard]');
 }
 
 export async function checkMobileAction({ p, ask, finished, site }) {
   await p.setViewportSize({ width: 390, height: 844 });
   for (const top of ['43%', '90%']) {
     await p.goto(site.origin + '/?sa=dev');
-    await p.click('#launcher');
+    await fresh(p);
     const city = p.locator('input[aria-label="Город"]');
     const covered = await city.evaluate((el, top) => {
       el.value = '';
@@ -122,24 +123,24 @@ export async function checkMobileAction({ p, ask, finished, site }) {
 
 export async function checkCorrection({ p, ask, site, calls }) {
   await p.goto(site.origin + '/?sa=dev');
-  await p.click('#launcher');
+  await fresh(p);
   const start = calls.length;
   await ask(save);
   await p.locator('#send:enabled, #question:visible').first().waitFor();
   assert.equal(calls.length - start, 2, await p.innerText('#feed'));
   assert.equal(calls.at(-1).messages.at(-1).role, 'tool');
   assert.match(await p.innerText('#prompt'), /Записать/);
-  assert.ok(await p.isDisabled('#approve'));
-  assert.deepEqual(await p.locator('#approve option').allTextContents(), [
+  assert.ok(await p.isDisabled('#full'));
+  assert.deepEqual(await p.locator('#approve button').allTextContents(), [
     'Полный доступ',
     'Обычный',
     'С подтверждением',
   ]);
   await p.click('#stop');
-  await p.selectOption('#approve', 'auto');
+  await p.click('#full');
   await p.reload();
-  await p.click('#launcher');
-  assert.equal(await p.inputValue('#approve'), 'auto');
+  await fresh(p);
+  assert.equal(await p.getAttribute('#full', 'aria-pressed'), 'true');
   await p.evaluate(() => {
     document.querySelector('form').onsubmit = (e) => {
       e.preventDefault();
@@ -149,12 +150,12 @@ export async function checkCorrection({ p, ask, site, calls }) {
   await ask(save);
   await p.locator('#send:enabled, #question:visible').first().waitFor();
   assert.equal(await p.title(), 'saved');
-  await p.selectOption('#approve', 'always');
+  await p.click('#approve [value=always]');
   await ask('Включи доставку');
   await p.locator('#question:visible').waitFor();
   assert.equal(await p.isChecked('[data-sa-id=shipping]'), false);
   await p.click('#stop');
-  await p.selectOption('#approve', 'standard');
+  await p.click('#approve [value=standard]');
   await p.emulateMedia({ colorScheme: 'dark' });
   const background = () =>
     p.locator('#panel').evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -169,7 +170,7 @@ export async function checkCorrection({ p, ask, site, calls }) {
 
 export async function checkDisconnect({ p, ask, finished, site, calls }) {
   await p.goto(site.origin + '/?sa=dev');
-  await p.click('#launcher');
+  await fresh(p);
   const start = calls.length;
   await p.route(
     '**/chat/completions',
