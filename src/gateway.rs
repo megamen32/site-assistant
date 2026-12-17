@@ -14,9 +14,16 @@ pub(super) async fn completion(
     State(app): State<App>,
     Path(id): Path<String>,
     headers: HeaderMap,
-    Json(turn): Json<Turn>,
+    raw: axum::body::Bytes,
 ) -> Js {
     let project = app.project(&headers, &id)?;
+    if raw.len() > project.request_kib * 1024 {
+        return Err((
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Запрос превышает лимит проекта.",
+        ));
+    }
+    let turn: Turn = serde_json::from_slice(&raw).map_err(|_| INVALID)?;
     if !slug(&turn.task)
         || !slug(&turn.operation)
         || turn.model != project.model

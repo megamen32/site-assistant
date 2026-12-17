@@ -1,3 +1,5 @@
+import { dictation } from './voice';
+import { meter } from './context-meter';
 import {
   actionFor,
   eventSource,
@@ -57,6 +59,7 @@ async function install(script: HTMLScriptElement, project: string) {
     return;
   }
   const confirmClicks = config.confirm;
+  const requestBytes = config.requestBytes;
   const modelId = config.agent;
   const vision = !!config.vision;
   const dev = new URL(script.src).pathname === '/dev.js';
@@ -80,15 +83,15 @@ async function install(script: HTMLScriptElement, project: string) {
   const part = (s: string) => get(s, HTMLElement);
   const goal = get('#goal', HTMLTextAreaElement);
   const mode = get('#mode', HTMLSelectElement);
-  const buttons = root.querySelectorAll<HTMLButtonElement>('#approve button');
-  let approval = 'standard';
+  const approvalButtons = root.querySelectorAll<HTMLButtonElement>('#approve button');
+  let approval: string = 'always';
   function chooseApproval(value: string | null) {
-    approval = value === 'auto' || value === 'always' ? value : 'standard';
-    for (const button of buttons)
+    approval = value === 'auto' || value === 'standard' ? value : 'always';
+    for (const button of approvalButtons)
       button.setAttribute('aria-pressed', String(button.value === approval));
   }
   chooseApproval(session.get(':approval'));
-  for (const button of buttons)
+  for (const button of approvalButtons)
     button.onclick = () => {
       chooseApproval(button.value);
       session.set(':approval', approval);
@@ -100,7 +103,9 @@ async function install(script: HTMLScriptElement, project: string) {
   syncTheme();
   const form = get('form', HTMLFormElement);
   const send = get('#send', HTMLButtonElement);
+  const voice = dictation(get('#mic', HTMLButtonElement), goal, url, !!config.voice, status);
   const question = part('#question');
+  const contextMeter = meter(part('#context-ring'), part('#context-info'), config);
   let previous: Line[] = [];
   const {
     say,
@@ -112,6 +117,7 @@ async function install(script: HTMLScriptElement, project: string) {
   const threads = chats(root, key && key + ':chats', session, (lines) => {
     chat = undefined;
     previous = lines.slice(-12);
+    contextMeter.reset();
     render(lines);
     goal.value = '';
     trace.reset();
@@ -138,8 +144,9 @@ async function install(script: HTMLScriptElement, project: string) {
   function busy(running: boolean) {
     if (!running) part('#panel').classList.remove('acting', 'above');
     send.disabled = running;
+    voice.busy(running);
     mode.disabled = running;
-    for (const button of buttons) button.disabled = running;
+    for (const button of approvalButtons) button.disabled = running;
     threads.busy(running);
     part('#stop').hidden = !running;
   }
@@ -276,7 +283,7 @@ async function install(script: HTMLScriptElement, project: string) {
       if (navigates) await settle();
       return;
     }
-    if (approval === 'always' || decision === 'confirm' || (t.group && !confirmed))
+    if (!confirmed && (approval === 'always' || decision === 'confirm' || t.group))
       await waitHuman(run, promptFor(t.node, value, false));
     await delay(370);
     assertRunning(run);
@@ -338,7 +345,7 @@ async function install(script: HTMLScriptElement, project: string) {
           first?.group &&
           task.mode === 'do' &&
           steps.every((s) => targets.get(s.id)?.group === first.group);
-        if (batch && first && approval === 'standard') {
+        if (batch && first && approval !== 'auto') {
           status('Жду подтверждения');
           const label =
             typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
@@ -375,7 +382,15 @@ async function install(script: HTMLScriptElement, project: string) {
       if (modelId) {
         const agent: typeof import('./agent') = await import(agentUrl.href);
         assertRunning(run);
-        chat ??= agent.conversation(url, modelId, limit, previous, config?.context || 16384);
+        chat ??= agent.conversation(
+          url,
+          modelId,
+          limit,
+          previous,
+          config?.context || 16384,
+          contextMeter.update,
+          requestBytes,
+        );
         const answer = await chat({
           task,
           interrupted,

@@ -20,6 +20,10 @@ export type Settings = Readonly<{
   agent?: string;
   vision?: boolean;
   context?: number;
+  voice?: boolean;
+  requestBytes: number;
+  taskBudget?: number;
+  agentOutput?: number;
   name: string;
   analytics: boolean;
   steps: number;

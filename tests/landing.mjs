@@ -65,6 +65,7 @@ export async function checkLanding(browser, base) {
     assert.equal(plans.length, 0);
     await trial.locator('#goal').fill('Назови сценарий «Продление». Больше ничего не меняй.');
     await trial.locator('#send').click();
+    await trial.locator('#yes:visible').click();
     await trial.getByText('Проверено', { exact: true }).waitFor({ timeout: 115000 });
     assert.equal(await trial.locator('#title').inputValue(), 'Продление');
     assert.equal(plans.length, 1);

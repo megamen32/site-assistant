@@ -38,6 +38,8 @@ export async function checkCatalog({ p, ask, finished, calls, site }) {
   });
   const n = calls.length;
   await ask('Сначала доставка, затем район');
+  await p.locator('#yes:visible').click();
+  await p.locator('#yes:visible').click();
   await finished();
   assert.ok(calls[n].tools.some((t) => t.function.name === 'browser_type'));
   assert.equal(calls.length - n, 3, await p.innerText('#feed'));
@@ -97,7 +99,7 @@ export async function checkCatalog({ p, ask, finished, calls, site }) {
     calls.slice(before).filter((c) => JSON.stringify(c).includes('data:image/')).length,
     1,
   );
-  await p.click('#approve [value=standard]');
+  await p.click('#approve [value=always]');
 }
 
 export async function checkMobileAction({ p, ask, finished, site }) {
@@ -105,6 +107,7 @@ export async function checkMobileAction({ p, ask, finished, site }) {
   for (const top of ['43%', '90%']) {
     await p.goto(site.origin + '/?sa=dev');
     await fresh(p);
+    await p.click('#full');
     const city = p.locator('input[aria-label="Город"]');
     const covered = await city.evaluate((el, top) => {
       el.value = '';
@@ -124,6 +127,7 @@ export async function checkMobileAction({ p, ask, finished, site }) {
 export async function checkCorrection({ p, ask, site, calls }) {
   await p.goto(site.origin + '/?sa=dev');
   await fresh(p);
+  await p.click('#approve [value=always]');
   const start = calls.length;
   await ask(save);
   await p.locator('#send:enabled, #question:visible').first().waitFor();
@@ -155,7 +159,7 @@ export async function checkCorrection({ p, ask, site, calls }) {
   await p.locator('#question:visible').waitFor();
   assert.equal(await p.isChecked('[data-sa-id=shipping]'), false);
   await p.click('#stop');
-  await p.click('#approve [value=standard]');
+  await p.click('#approve [value=always]');
   await p.emulateMedia({ colorScheme: 'dark' });
   const background = () =>
     p.locator('#panel').evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -182,6 +186,7 @@ export async function checkDisconnect({ p, ask, finished, site, calls }) {
     { times: 2 },
   );
   await ask('Включи доставку');
+  await p.locator('#yes:visible').click();
   await finished();
   assert.ok(await p.isChecked('[data-sa-id=shipping]'));
   assert.equal(calls.length - start, 2);

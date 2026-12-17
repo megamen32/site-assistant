@@ -27,7 +27,17 @@ export function traceSteps(messages) {
 const transcript = async (base, headers, path = '') =>
   (await fetch(`${base}/admin/transcripts/shop-dev${path}`, { headers })).json();
 
-export async function checkTrace({ p, ask, finished, site, calls, base, headers, setSnippet }) {
+export async function checkTrace({
+  p,
+  ask,
+  finished,
+  site,
+  calls,
+  base,
+  headers,
+  setSnippet,
+  owner,
+}) {
   await p.goto(site.origin + '/trace/page?sa=dev');
   await fresh(p);
   await p.click('#full');
@@ -126,6 +136,16 @@ export async function checkTrace({ p, ask, finished, site, calls, base, headers,
     [],
     'Записей нет',
   );
+
+  // The owner sees the same transcript in the cabinet.
+  await owner.goto(`${base}/admin`);
+  await owner.selectOption('#project', 'shop-dev');
+  const first = owner.locator('#trace-list details').first();
+  await first.waitFor();
+  await first.locator('summary').click();
+  await owner.locator('#trace-list details pre').first().waitFor();
+  const text = await owner.locator('#trace-list details pre').first().innerText();
+  assert.ok(text.length > 40, 'Транскрипт виден владельцу в кабинете');
   setSnippet(
     `<script src="${base}/widget.js" data-project="shop" data-dev-project="shop-dev"></script>`,
   );

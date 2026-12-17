@@ -9,7 +9,7 @@ export async function fresh(p) {
 export async function checkHistory({ p, ask, finished, site, calls }) {
   await p.goto(site.origin + '/?sa=dev');
   await fresh(p);
-  await p.getByRole('button', { name: 'Полный доступ', exact: true }).click();
+  await p.click('#full');
   await ask('Первый вопрос про поездку', 'explain');
   await finished();
   const n = calls.length;

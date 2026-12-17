@@ -89,8 +89,7 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  header nav,
-  #approve {
+  header nav {
     grid-column: 1 / -1;
     display: flex;
     gap: 4px;
@@ -111,12 +110,38 @@
     max-width: none;
     text-overflow: ellipsis;
   }
-  #approve {
+  #controls {
     flex-wrap: wrap;
+    column-gap: 5px;
+  }
+  #context-ring {
+    padding: 5px;
+    border-radius: 12px;
+    background: transparent;
+    display: inline-flex;
+  }
+  #context-ring::after {
+    content: '';
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: conic-gradient(var(--accent) var(--used, 0%), var(--line) 0);
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), black 0);
+  }
+  #context-ring[data-near]::after {
+    background: conic-gradient(#d57c39 var(--used, 0%), var(--line) 0);
+  }
+  #approve {
+    display: flex;
+    gap: 4px;
+    flex: 1 0 100%;
+    order: 9;
   }
   #approve button {
     flex: 1 0 min-content;
     padding: 5px;
+    font-size: 12px;
+    border-radius: 8px;
     overflow-wrap: normal;
     line-height: 1.2;
   }
@@ -124,6 +149,48 @@
     background: var(--accent);
     color: var(--surface);
     font-weight: 600;
+  }
+  #controls #mode {
+    max-width: 83px;
+  }
+  #mic,
+  #send {
+    border-radius: 12px;
+    width: 36px;
+    height: 36px;
+    padding: 6px;
+    place-items: center;
+    display: grid;
+  }
+  #mic[hidden],
+  #send[hidden] {
+    display: none;
+  }
+  #mic[aria-pressed='true'] {
+    color: #b6383a;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  #composer-end {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  #context-info {
+    margin: 0 0 7px;
+    color: var(--accent);
+    font-size: 12px;
+  }
+  @media (max-width: 380px) {
+    #controls {
+      gap: 4px;
+    }
+    #approve {
+      flex: 1 0 100%;
+    }
+    #mode {
+      max-width: 86px;
+    }
   }
   #feed {
     flex: 1;
@@ -283,8 +350,8 @@
   .acting #diagnostics,
   .acting #feed,
   .acting textarea,
-  .acting #mode,
-  .acting #send {
+  .acting #controls,
+  .acting #context-info {
     display: none;
   }
 </style>
@@ -296,11 +363,6 @@
   <header>
     <strong></strong>
     <button id="close" aria-label="Свернуть">×</button>
-    <div id="approve" role="group" aria-label="Режим подтверждения">
-      <button value="auto" id="full">Полный доступ</button>
-      <button value="standard">Обычный</button>
-      <button value="always">С подтверждением</button>
-    </div>
     <nav aria-label="Чаты">
       <select id="history" aria-label="История чатов"></select>
       <button id="new-chat">+ Новый чат</button>
@@ -342,14 +404,61 @@
         required
         placeholder="Что нужно сделать?"
       ></textarea>
-      <nav>
+      <p id="context-info" hidden></p>
+      <nav id="controls">
+        <button
+          id="context-ring"
+          type="button"
+          aria-label="Заполнение контекста"
+          aria-expanded="false"
+        ></button>
+        <div id="approve" role="group" aria-label="Режим подтверждения">
+          <button id="full" type="button" value="auto" aria-pressed="false">Полный доступ</button>
+          <button type="button" value="standard" aria-pressed="false">Обычный</button>
+          <button type="button" value="always" aria-pressed="false">С подтверждением</button>
+        </div>
         <select id="mode" aria-label="Режим">
           <option value="do">Сделай</option>
           <option value="show">Покажи</option>
           <option value="explain">Объясни</option>
         </select>
-        <button id="stop" type="button" hidden>Стоп</button>
-        <button id="send">Отправить</button>
+        <span id="composer-end">
+          <button id="stop" type="button" hidden>Стоп</button>
+          <button
+            id="mic"
+            type="button"
+            aria-label="Диктовать"
+            aria-pressed="false"
+            title="Диктовать"
+            hidden
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6" />
+            </svg>
+          </button>
+          <button id="send" type="submit" aria-label="Отправить" title="Отправить">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M12 20V4m-6 6 6-6 6 6" />
+            </svg>
+          </button>
+        </span>
       </nav>
     </form>
   </footer>

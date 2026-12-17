@@ -7,6 +7,7 @@ mod policy;
 mod store;
 #[cfg(test)]
 mod umami_probe;
+mod voice;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State},
@@ -54,6 +55,8 @@ struct Provider {
 }
 #[derive(Deserialize, Serialize, Clone)]
 struct Project {
+    #[serde(default = "default_request_kib")]
+    request_kib: usize,
     origin: String,
     name: String,
     model: String,
@@ -71,6 +74,11 @@ struct Project {
 fn on() -> bool {
     true
 }
+const TRANSPORT_MAX: usize = 1024 * 1024;
+const fn default_request_kib() -> usize {
+    1024
+}
+
 type ErrResp = (StatusCode, &'static str);
 type Api<T> = Result<T, ErrResp>;
 const INVALID: ErrResp = (StatusCode::BAD_REQUEST, "Проверьте параметры запроса");
@@ -146,6 +154,7 @@ async fn save(
         || p.instructions.len() > 3000
         || !a.profiles.iter().any(|m| m.model == p.model)
         || !(1..=30).contains(&p.steps)
+        || !(16..=TRANSPORT_MAX / 1024).contains(&p.request_kib)
         || p.monthly < 1
         || p.per_task < 1
         || p.per_task > p.monthly
@@ -168,7 +177,7 @@ async fn config(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> J
         .iter()
         .find(|m| m.model == p.model && m.agent_output.is_some());
     Ok(Json(
-        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent.map(|m|&m.model),"inputTypes":agent.map(|m|&m.input_types),"context":agent.map(|m|m.context).unwrap_or(0)}),
+        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent.map(|m|&m.model),"inputTypes":agent.map(|m|&m.input_types),"context":agent.map(|m|m.context).unwrap_or(0),"requestBytes":p.request_kib*1024,"taskBudget":p.per_task,"agentOutput":agent.and_then(|m|m.agent_output),"voice":voice::enabled()}),
     ))
 }
 async fn events(
@@ -389,7 +398,14 @@ async fn main() {
         .route("/v1/{id}/config", post(config))
         .route("/v1/{id}/events", post(events))
         .route("/v1/{id}/plan", post(plan))
-        .route("/v1/{id}/chat/completions", post(gateway::completion))
+        .route(
+            "/v1/{id}/chat/completions",
+            post(gateway::completion).layer(DefaultBodyLimit::max(TRANSPORT_MAX)),
+        )
+        .route(
+            "/v1/{id}/voice",
+            post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_AUDIO)),
+        )
         .layer(axum::middleware::from_fn(public_headers));
     let router = Router::new()
         .merge(public)

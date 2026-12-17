@@ -32,6 +32,8 @@ export function conversation(
   limit: number,
   previous: readonly import('./feed').Line[] = [],
   context = 16384,
+  meter: (bytes: number) => void = () => {},
+  requestBytes = 1_048_576,
 ) {
   let history: ModelMessage[] = previous.map(({ who, text }) =>
     who === 'user'
@@ -77,9 +79,9 @@ export function conversation(
         if (failure) {
           throw failure;
         }
-        // The gateway caps the body at 1 MB; the model caps the context. Summarize before either.
+        // The transport wall is 1 MB and the model window is known: summarize before either.
         const raw = String(init?.body);
-        if (encoder.encode(raw).length > 900_000 || estimate(raw) > context * 0.9) {
+        if (encoder.encode(raw).length > 1_000_000 || estimate(raw) > context * 0.9) {
           overflowed = true;
           throw Error('context overflow');
         }
@@ -88,13 +90,22 @@ export function conversation(
         const operation = crypto.randomUUID(),
           started = performance.now();
         const elapsed = () => Math.round(performance.now() - started);
+        const payload = JSON.stringify({ ...request, task: task.task, operation });
+        const bytes = new TextEncoder().encode(payload).length;
+        meter(bytes);
+        if (bytes > requestBytes) {
+          failure = Error(
+            'Запрос превышает лимит проекта. Начните новый чат или увеличьте лимит в кабинете.',
+          );
+          throw failure;
+        }
         const response = await fetch(new URL('chat/completions', base), {
           method: 'POST',
           credentials: 'omit',
           referrerPolicy: 'no-referrer',
           signal,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...request, task: task.task, operation }),
+          body: payload,
         }).catch((e) => {
           if (signal.aborted) throw e;
           observe?.(request, {}, 0, operation, elapsed(), pageDescription, completed);
