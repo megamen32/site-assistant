@@ -93,6 +93,7 @@
           <a href="#tasks">Задачи</a>
           <a href="#spend">Расход</a>
           <a href="#actions">Действия</a>
+          <a href="#trace">Транскрипты</a>
           <a href="#setup">Настройки</a>
           <a href="#access">Доступ</a>
         </nav>
@@ -211,6 +212,14 @@
           </div>
           <div id="viewers"></div>
         </section>
+        <section id="trace">
+          <h2>Транскрипты</h2>
+          <p>
+            Полные запросы к модели и ответы — то, что видела модель. Хранятся 30 дней, до 300
+            последних на проект. Изображения заменены размером, длинные строки обрезаны.
+          </p>
+          <div id="trace-list"></div>
+        </section>
         <section id="setup">
           <h2>Настройки</h2>
           <form id="settings">
@@ -260,6 +269,10 @@
               <label>
                 <input name="confirm" type="checkbox" />
                 Подтверждать нажатия кнопок
+              </label>
+              <label>
+                <input name="transcripts" type="checkbox" />
+                Полные транскрипты в кабинете
               </label>
             </div>
             <button class="btn primary">Сохранить настройки</button>

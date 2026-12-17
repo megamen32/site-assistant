@@ -115,6 +115,7 @@ async fn trial(path: &str) -> anyhow::Result<(i64, i64)> {
     let provider = Provider {
         input_types: vec![],
         agent_output: None,
+        context: 0,
         model: "qwen3.5:4b".into(),
         url: format!("http://127.0.0.1:11434/v1/{path}"),
         key_env: String::new(),

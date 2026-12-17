@@ -59,6 +59,9 @@ pub(super) async fn completion(
     if !project.instructions.trim().is_empty() {
         messages.insert(0, json!({"role":"system","content":project.instructions}));
     }
+    let trace_request = project
+        .transcripts
+        .then(|| json!({"messages":messages.clone()}));
     let mut body = json!({"model":provider.model,"messages":messages,"temperature":0,"stream":false,"max_tokens":output});
     if !turn.tools.is_empty() {
         body["tools"] = json!(turn.tools);
@@ -101,6 +104,20 @@ pub(super) async fn completion(
             400 | 401 | 403 | 404 | 413 | 422 | 429
         ) {
             settle(&*app.db()?, &bill, 0, 0, false)?;
+            if let Some(request) = &trace_request {
+                let _ = store::record_trace(
+                    &*app.db()?,
+                    &store::Trace {
+                        project: &id,
+                        task: &turn.task,
+                        model: &project.model,
+                        tokens: 0,
+                        status: "rejected",
+                        request,
+                        response: &json!({"error":format!("поставщик отклонил: {}", response.status())}),
+                    },
+                );
+            }
             return Err(if response.status() == StatusCode::TOO_MANY_REQUESTS {
                 LIMIT
             } else {
@@ -134,6 +151,20 @@ pub(super) async fn completion(
             || msg["tool_calls"].as_array().is_some_and(|a| !a.is_empty())
             || (after_tool && msg["role"] == "assistant" && choice["finish_reason"] == "stop");
         settle(&*app.db()?, &bill, input, output, ok)?;
+        if let Some(request) = &trace_request {
+            let _ = store::record_trace(
+                &*app.db()?,
+                &store::Trace {
+                    project: &id,
+                    task: &turn.task,
+                    model: &project.model,
+                    tokens: input + output,
+                    status: if ok { "ok" } else { "invalid" },
+                    request,
+                    response: &json!({"message":msg.clone(),"finish_reason":choice["finish_reason"],"usage":usage}),
+                },
+            );
+        }
         if !ok {
             return Err(MODEL);
         }

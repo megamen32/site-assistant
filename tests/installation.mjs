@@ -14,6 +14,7 @@ import { checkLanding } from './landing.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
 import { checkSharing, checkHistory } from './continuity.mjs';
 import { travelPage, travelSteps, checkTravel } from './travel.mjs';
+import { tracePage, traceSteps, checkTrace } from './trace.mjs';
 import { checkMarkdown, markdownAnswer } from './markdown.mjs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,17 @@ const provider = await listen(async (req, res) => {
     calls.push({ messages, tools, auth: req.headers.authorization });
     const goal = messages.at(-1).content;
     if (goal === 'Лимит поставщика') return res.writeHead(429).end();
-    const steps = travelSteps(messages) ?? requestedSteps(messages);
+    const steps = traceSteps(messages) ?? travelSteps(messages) ?? requestedSteps(messages);
+    if (steps === 'READY')
+      return res.setHeader('content-type', 'application/json').end(
+        JSON.stringify({
+          model,
+          choices: [
+            { index: 0, message: { role: 'assistant', content: 'Готово' }, finish_reason: 'stop' },
+          ],
+          usage: { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 },
+        }),
+      );
     const message = steps
       ? {
           role: 'assistant',
@@ -52,8 +63,9 @@ const provider = await listen(async (req, res) => {
         }
       : {
           role: 'assistant',
-          content:
-            messages.at(-1).role === 'tool'
+          content: String(goal).startsWith('Сжми прежний диалог')
+            ? 'Сводка прежнего диалога: страница прочитана несколько раз, цель прежняя, действий выполнено.'
+            : messages.at(-1).role === 'tool'
               ? ''
               : goal === 'А теперь?'
                 ? 'Уточните, какие варианты выбрать?'
@@ -61,11 +73,16 @@ const provider = await listen(async (req, res) => {
           reasoning: 'internal-only',
         };
     res.setHeader('content-type', 'application/json');
+    const prompt = Math.ceil(body.length / 4);
     res.end(
       JSON.stringify({
         model,
         choices: [{ index: 0, message, finish_reason: steps ? 'tool_calls' : 'stop' }],
-        usage: { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 },
+        usage: {
+          prompt_tokens: prompt,
+          completion_tokens: 10,
+          total_tokens: prompt + 10,
+        },
       }),
     );
     return;
@@ -99,6 +116,7 @@ let snippet = '',
   writes = 0;
 const site = await listen((req, res) => {
   if (req.url.startsWith('/travel/')) return travelPage(req, res, snippet);
+  if (req.url.startsWith('/trace/')) return tracePage(req, res, snippet);
   if (req.method === 'POST') writes++;
   res.setHeader('content-type', 'text/html;charset=utf-8');
   res.end(`<!doctype html><body data-sa-id="${req.url === '/' ? 'start' : 'address'}">
@@ -132,7 +150,12 @@ const service = spawn(binary, [], {
       ['first', 'second', 'local/test'].map((model) => ({
         model,
         ...(model === 'local/test'
-          ? { key_env: 'TEST_PROVIDER_KEY', agent_output: 1024, inputTypes: ['text', 'image'] }
+          ? {
+              key_env: 'TEST_PROVIDER_KEY',
+              agent_output: 1024,
+              inputTypes: ['text', 'image'],
+              context: 20000,
+            }
           : {}),
         url: provider.origin,
         input: 1000,
@@ -331,6 +354,7 @@ try {
         name: project,
         origin: site.origin,
         model: 'local/test',
+        per_task: 400000,
       }),
     });
     assert.ok(saved.ok);
@@ -372,12 +396,13 @@ try {
   );
   assert.doesNotMatch(JSON.stringify(calls.map((c) => c.messages)), /test-(value|secret|private)/);
   const report = async (id) => (await fetch(`${base}/admin/projects/${id}`, { headers })).json();
-  assert.equal((await report('shop-dev')).usage[0].budget_used, 390);
+  const spent = (await report('shop-dev')).usage[0].budget_used;
+  assert.ok(spent > 0, 'Расход посчитан по фактическим токенам');
   await ask('Лимит поставщика');
   await finished();
   const usage = (await report('shop-dev')).usage[0];
   assert.equal(usage.pending, 0);
-  assert.equal(usage.budget_used, 390);
+  assert.equal(usage.budget_used, spent);
   await ask('Некорректный инструмент');
   await finished();
   assert.equal(await p.innerText('#status'), 'Остановлено');
@@ -417,6 +442,16 @@ try {
   await checkDisconnect({ p, ask, finished, site, calls });
   await checkHistory({ p, ask, finished, site, calls });
   await checkTravel({ p, ask, finished, site, calls });
+  await checkTrace({
+    p,
+    ask,
+    finished,
+    site,
+    calls,
+    base,
+    headers,
+    setSnippet: (s) => (snippet = s),
+  });
   await checkSharing({ owner, browser, base });
   assert.equal(writes, 0);
   assert.deepEqual(errors, []);

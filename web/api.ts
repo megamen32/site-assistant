@@ -23,6 +23,7 @@ function parseSettings(data: unknown): Settings {
     confirm,
     agent: typeof data.agent === 'string' ? data.agent : undefined,
     vision: Array.isArray(data.inputTypes) && data.inputTypes.includes('image'),
+    context: typeof data.context === 'number' && data.context > 0 ? data.context : undefined,
   };
 }
 

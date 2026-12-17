@@ -375,7 +375,7 @@ async function install(script: HTMLScriptElement, project: string) {
       if (modelId) {
         const agent: typeof import('./agent') = await import(agentUrl.href);
         assertRunning(run);
-        chat ??= agent.conversation(url, modelId, limit, previous);
+        chat ??= agent.conversation(url, modelId, limit, previous, config?.context || 16384);
         const answer = await chat({
           task,
           interrupted,
@@ -403,6 +403,12 @@ async function install(script: HTMLScriptElement, project: string) {
           observe: trace.observer(modelId, metrics, run.task),
         });
         assertRunning(run);
+        const compact = answer.summary;
+        if (compact)
+          say(
+            `Суммаризация: сжато ${compact.replaced} сообщений. «${(compact.text.split('\n')[0] ?? '').slice(0, 160)}…»`,
+            'step',
+          );
         part('#usage').textContent =
           answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
         if (!clicked && !edits.length) {

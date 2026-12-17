@@ -14,7 +14,9 @@ pub fn init(path: &str, origin: &str, model: &str) -> rusqlite::Result<Connectio
  CREATE INDEX IF NOT EXISTS event_task ON events(project,task);
  CREATE TABLE IF NOT EXISTS call_details(project TEXT, op TEXT, at INTEGER DEFAULT (unixepoch()), details TEXT, PRIMARY KEY(project,op));
  CREATE INDEX IF NOT EXISTS details_window ON call_details(project,at);
- DELETE FROM call_details WHERE at<unixepoch('now','-30 days');
+ CREATE TABLE IF NOT EXISTS trace(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, task TEXT NOT NULL, at INTEGER DEFAULT (unixepoch()), model TEXT, tokens INTEGER DEFAULT 0, status TEXT NOT NULL, request TEXT NOT NULL, response TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS trace_window ON trace(project,at);
+ DELETE FROM trace WHERE at<unixepoch('now','-30 days');
  DELETE FROM events WHERE at<unixepoch('now','-30 days');")?;
     let demo = json!({"origin":origin,"name":"Помощник","model":model,"enabled":true,"analytics":true,"steps":12,"monthly":1000000,"per_task":24000,"instructions":"","confirm":true});
     db.execute(
@@ -52,6 +54,105 @@ pub fn save_project(db: &Connection, id: &str, p: &Project) -> Api<()> {
     )
     .map_err(|_| INTERNAL)?;
     Ok(())
+}
+
+// Transcripts keep what the model saw, bounded: images become size markers,
+// long strings are cut, and only the newest rows per project survive.
+fn compact(value: &Value, out: &mut Value) {
+    const CAP: usize = 2000;
+    match value {
+        Value::String(s) => {
+            if s.starts_with("data:image") {
+                *out = json!(format!("[image {} Б]", s.len()));
+            } else if s.len() > CAP {
+                *out = json!(format!("{}…[обрезано, {} символов]", &s[..CAP], s.len()));
+            }
+        }
+        Value::Array(a) => {
+            let list = out.as_array_mut().expect("shaped");
+            for (item, slot) in a.iter().zip(list.iter_mut()) {
+                compact(item, slot);
+            }
+        }
+        Value::Object(o) => {
+            let map = out.as_object_mut().expect("shaped");
+            for (key, item) in o {
+                if let Some(slot) = map.get_mut(key) {
+                    compact(item, slot);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// One stored model exchange: what the model saw and what it answered.
+pub struct Trace<'a> {
+    pub project: &'a str,
+    pub task: &'a str,
+    pub model: &'a str,
+    pub tokens: i64,
+    pub status: &'a str,
+    pub request: &'a Value,
+    pub response: &'a Value,
+}
+
+pub fn record_trace(db: &Connection, t: &Trace) -> Api<()> {
+    let mut shaped = (t.request.clone(), t.response.clone());
+    compact(t.request, &mut shaped.0);
+    compact(t.response, &mut shaped.1);
+    db.execute(
+        "INSERT INTO trace(project,task,model,tokens,status,request,response) VALUES(?,?,?,?,?,?,?)",
+        params![
+            t.project,
+            t.task,
+            t.model,
+            t.tokens,
+            t.status,
+            shaped.0.to_string(),
+            shaped.1.to_string()
+        ],
+    )
+    .map_err(|_| INTERNAL)?;
+    db.execute(
+        "DELETE FROM trace WHERE project=? AND (at<unixepoch('now','-30 days') OR id NOT IN (SELECT id FROM trace WHERE project=? ORDER BY id DESC LIMIT 300))",
+        params![t.project, t.project],
+    )
+    .map_err(|_| INTERNAL)?;
+    Ok(())
+}
+
+pub fn trace_list(db: &Connection, project: &str) -> Api<Value> {
+    let mut stmt = db
+        .prepare("SELECT id,task,at,model,tokens,status FROM trace WHERE project=? ORDER BY id DESC LIMIT 200")
+        .map_err(|_| INTERNAL)?;
+    let rows = stmt
+        .query_map([project], |r| {
+            Ok(json!({
+                "id":r.get::<_,i64>(0)?,"task":r.get::<_,String>(1)?,"at":r.get::<_,i64>(2)?,
+                "model":r.get::<_,Option<String>>(3)?,"tokens":r.get::<_,Option<i64>>(4)?,"status":r.get::<_,String>(5)?
+            }))
+        })
+        .map_err(|_| INTERNAL)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| INTERNAL)?;
+    Ok(json!(rows))
+}
+
+pub fn trace_get(db: &Connection, project: &str, id: i64) -> Api<Value> {
+    db.query_row(
+        "SELECT request,response,at,model,tokens,status FROM trace WHERE project=? AND id=?",
+        params![project, id],
+        |r| {
+            Ok(json!({
+                "request":serde_json::from_str::<Value>(&r.get::<_,String>(0)?).unwrap_or_else(|_|json!({"error":"повреждено"})),
+                "response":serde_json::from_str::<Value>(&r.get::<_,String>(1)?).unwrap_or_else(|_|json!({"error":"повреждено"})),
+                "at":r.get::<_,i64>(2)?,"model":r.get::<_,Option<String>>(3)?,
+                "tokens":r.get::<_,Option<i64>>(4)?,"status":r.get::<_,String>(5)?
+            }))
+        },
+    )
+    .map_err(|_| DENIED)
 }
 
 pub struct Bill<'a> {
@@ -251,6 +352,7 @@ mod tests {
         let provider = Provider {
             input_types: vec![],
             agent_output: None,
+            context: 0,
             model: "test".into(),
             url: String::new(),
             key_env: String::new(),

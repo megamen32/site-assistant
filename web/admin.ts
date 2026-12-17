@@ -1,4 +1,6 @@
 // Кабинет. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
+import { transcripts } from './trace';
+
 type Call = Readonly<{
   task?: string;
   operation?: string;
@@ -414,6 +416,7 @@ function mount() {
     tasks(report);
     renderEvents(report, el<HTMLSelectElement>('#author').value);
     renderUsage(report);
+    if (!readonly) await transcripts(el('#trace-list'), headers).show(id);
     if (!readonly) await viewers(id);
   };
   const select = async () => {
@@ -437,7 +440,15 @@ function mount() {
     const d = (await api()) as Catalog;
     projects = d.projects;
     readonly = !!d.readonly;
-    for (const selector of ['#setup', '#access', '#new', 'a[href="#setup"]', 'a[href="#access"]'])
+    for (const selector of [
+      '#setup',
+      '#access',
+      '#trace',
+      '#new',
+      'a[href="#setup"]',
+      'a[href="#access"]',
+      'a[href="#trace"]',
+    ])
       el(selector).hidden = readonly;
     login.reset();
     login.hidden = true;

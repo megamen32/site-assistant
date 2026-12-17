@@ -93,6 +93,7 @@ async fn browser_trial(path: &str) -> anyhow::Result<()> {
     let provider = Provider {
         input_types: vec![],
         agent_output: None,
+        context: 0,
         model: "qwen3.5:4b".into(),
         url,
         key_env: String::new(),

@@ -48,6 +48,9 @@ struct Provider {
     input: i64,
     #[serde(default)]
     output: i64,
+    /// Context window in tokens; 0 means unknown and the widget assumes a small default.
+    #[serde(default)]
+    context: i64,
 }
 #[derive(Deserialize, Serialize, Clone)]
 struct Project {
@@ -61,6 +64,12 @@ struct Project {
     per_task: i64,
     steps: usize,
     confirm: bool,
+    #[serde(default = "on")]
+    transcripts: bool,
+}
+
+fn on() -> bool {
+    true
 }
 type ErrResp = (StatusCode, &'static str);
 type Api<T> = Result<T, ErrResp>;
@@ -159,7 +168,7 @@ async fn config(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> J
         .iter()
         .find(|m| m.model == p.model && m.agent_output.is_some());
     Ok(Json(
-        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent.map(|m|&m.model),"inputTypes":agent.map(|m|&m.input_types)}),
+        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent.map(|m|&m.model),"inputTypes":agent.map(|m|&m.input_types),"context":agent.map(|m|m.context).unwrap_or(0)}),
     ))
 }
 async fn events(
@@ -396,8 +405,28 @@ async fn main() {
         )
         .route("/admin/projects", get(admin))
         .route("/admin/projects/{id}", post(save).get(stats))
+        .route(
+            "/admin/transcripts/{project}",
+            get(
+                |a: State<App>, p: axum::extract::Path<String>, h: HeaderMap| async move {
+                    a.owner(&h)?;
+                    store::load(&*a.db()?, &p.0)?;
+                    store::trace_list(&*a.db()?, &p.0).map(Json)
+                },
+            ),
+        )
+        .route(
+            "/admin/transcripts/{project}/{row}",
+            get(
+                |a: State<App>, p: axum::extract::Path<(String, i64)>, h: HeaderMap| async move {
+                    a.owner(&h)?;
+                    store::load(&*a.db()?, &p.0.0)?;
+                    store::trace_get(&*a.db()?, &p.0.0, p.1).map(Json)
+                },
+            ),
+        )
         .route("/health", get(|| async { "ready" }))
-        .layer(DefaultBodyLimit::max(65536))
+        .layer(DefaultBodyLimit::max(1_048_576))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(bind).await.unwrap();
     println!("Site Assistant: {}", listener.local_addr().unwrap());
