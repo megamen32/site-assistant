@@ -6,6 +6,7 @@ import {
   promptFor,
   resume,
   type Task,
+  type InterruptedCall,
   type Step,
 } from './actions';
 import { analytics, connect, storage, type Kind } from './api';
@@ -28,7 +29,13 @@ import { bind, frame } from './catalog';
 import template from './widget.html';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-type Run = { task: string; controller: AbortController };
+type Run = {
+  task: string;
+  controller: AbortController;
+  call?: InterruptedCall;
+  pending?: Task;
+  navigation?: AbortSignal;
+};
 type Guide = { el: Element; check: (kind: string) => void };
 
 async function install(script: HTMLScriptElement, project: string) {
@@ -244,17 +251,37 @@ async function install(script: HTMLScriptElement, project: string) {
     if (t.group || document.elementFromPoint(x, y) === mount) panel.classList.add('acting');
     panel.classList.toggle('above', y > innerHeight / 2);
     status(node.name);
-    if (decision === 'guide') return waitHuman(run, promptFor(t.node, value, true), { t, value });
+    const arm = () => {
+      if (more && navigates) run.pending = { ...task, done: [...task.done, node.name] };
+    };
+    const settle = async () => {
+      await delay(navigates ? 500 : 100);
+      assertRunning(run);
+      if (run.navigation) {
+        const signal = AbortSignal.any([
+          run.navigation,
+          run.controller.signal,
+          AbortSignal.timeout(45000),
+        ]);
+        if (!signal.aborted)
+          await new Promise<void>((resolve) =>
+            signal.addEventListener('abort', () => resolve(), { once: true }),
+          );
+        throw Error('Переход прерван. Проверьте страницу.');
+      }
+    };
+    if (decision === 'guide') {
+      await waitHuman(run, promptFor(t.node, value, true), { t, value });
+      arm();
+      if (navigates) await settle();
+      return;
+    }
     if (approval === 'always' || decision === 'confirm' || (t.group && !confirmed))
       await waitHuman(run, promptFor(t.node, value, false));
     await delay(370);
     assertRunning(run);
     recheck(t, address);
-    if (more && navigates)
-      session.set(
-        ':resume',
-        JSON.stringify({ ...task, done: [...task.done, node.name], expires: Date.now() + 45000 }),
-      );
+    arm();
     issuing = el;
     try {
       // Other catalog entries can change while the model runs. The exact field was rechecked above.
@@ -270,17 +297,19 @@ async function install(script: HTMLScriptElement, project: string) {
     } finally {
       issuing = null;
     }
-    await delay(navigates ? 500 : 100);
-    assertRunning(run);
+    await settle();
     if (navigates) {
       if (more && address === location.href && el.isConnected && el.matches('a[href]'))
         throw Error('Переход не подтверждён. Проверьте страницу.');
     } else if (!matches(t, value)) throw Error('Не удалось подтвердить изменение. Проверьте поле.');
   }
 
-  async function start(initial: Task) {
+  async function start(initial: Task, interrupted?: InterruptedCall) {
     if (active || !initial.goal.trim()) return;
-    const run = { task: initial.task, controller: new AbortController() };
+    const run: Run = {
+      task: initial.task,
+      controller: new AbortController(),
+    };
     active = run;
     trace.start();
     busy(true);
@@ -291,92 +320,99 @@ async function install(script: HTMLScriptElement, project: string) {
     const edits: { target: Target; step: Step }[] = [];
     let clicked = false;
     try {
-      while (task.done.length < limit) {
-        status('Читаю страницу…');
-        const execute = async (
-          plan: Step[],
-          { targets, groups, scope, address }: ReturnType<typeof frame>,
-          more = false,
-        ) => {
-          const steps = validateSteps(targets, expandSelection(groups, plan));
-          if (task.mode === 'explain' || task.done.length + steps.length > limit)
-            throw Error(
-              `Запрошено действий: ${steps.length}. Доступно: ${limit - task.done.length}. Сузьте выбор.`,
-            );
-          const first = targets.get(steps[0]?.id ?? -1);
-          const batch =
-            first?.group &&
-            task.mode === 'do' &&
-            steps.every((s) => targets.get(s.id)?.group === first.group);
-          if (batch && first && approval === 'standard') {
-            status('Жду подтверждения');
-            const label =
-              typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
-                ? first.group
-                : steps.map((s) => targets.get(s.id)?.node.name).join('; ');
-            await waitHuman(run, `${label} — добавить ${steps.length}?`);
-          }
-          for (const step of steps) {
-            assertRunning(run);
-            const target = targets.get(step.id);
-            if (!target) throw Error('Цель больше не доступна.');
-            if (edits.some((e) => e.target.el === target.el))
-              throw Error('Повтор изменения остановлен. Проверьте результат.');
-            const { role, name } = target.node;
-            const navigates = role === 'link' || role === 'button';
-            if (navigates && task.done.includes(name))
-              throw Error('Повторное нажатие отменено. Проверьте результат.');
-            const current = step === steps[0] ? scope : page.snapshot();
-            await perform(run, task, target, step, address, more, current, !!batch);
-            assertRunning(run);
-            trace.add('Страница', {
-              execution: `#${step.id} ${role}`,
-              verification: navigates ? 'Нажатие, эффект неизвестен' : 'Состояние совпало',
-            });
-            if (navigates) clicked = true;
-            else edits.push({ target, step });
-            task = { ...task, done: [...task.done, name] };
-            say(`${navigates ? 'Нажатие' : '✓'} ${name}`, 'step');
-          }
-          session.remove(':resume');
-          if (batch) return `Verified: ${first?.group}, ${steps.length} selected.`;
-          return clicked ? 'Click sent; outcome unknown.' : `Checked ${edits.length} fields.`;
-        };
-        if (modelId) {
-          const agent: typeof import('./agent') = await import(agentUrl.href);
+      if (task.done.length >= limit || interrupted?.remaining === 0)
+        throw Error('Достигнут лимит шагов');
+      status('Читаю страницу…');
+      const execute = async (
+        plan: Step[],
+        { targets, groups, scope, address }: ReturnType<typeof frame>,
+        more = !!modelId,
+      ) => {
+        const steps = validateSteps(targets, expandSelection(groups, plan));
+        if (task.mode === 'explain' || task.done.length + steps.length > limit)
+          throw Error(
+            `Запрошено действий: ${steps.length}. Доступно: ${limit - task.done.length}. Сузьте выбор.`,
+          );
+        const first = targets.get(steps[0]?.id ?? -1);
+        const batch =
+          first?.group &&
+          task.mode === 'do' &&
+          steps.every((s) => targets.get(s.id)?.group === first.group);
+        if (batch && first && approval === 'standard') {
+          status('Жду подтверждения');
+          const label =
+            typeof plan[0]?.value !== 'string' && groups.some((g) => g.id === plan[0]?.id)
+              ? first.group
+              : steps.map((s) => targets.get(s.id)?.node.name).join('; ');
+          await waitHuman(run, `${label} — добавить ${steps.length}?`);
+        }
+        for (const step of steps) {
           assertRunning(run);
-          chat ??= agent.conversation(url, modelId, limit, previous);
-          const answer = await chat({
-            task,
-            signal: run.controller.signal,
-            ...bind(
-              page,
-              task.mode,
-              limit,
-              vision,
-              execute,
-              (message, preview) => waitHuman(run, message, undefined, preview),
-              () => assertRunning(run),
-              (name, verified) => {
-                if (!verified) clicked = true;
-                trace.add('Страница', {
-                  execution: name,
-                  verification: verified ? 'Прокрутка проверена' : 'Эффект неизвестен',
-                });
-              },
-            ),
-            acted: () => clicked || edits.length > 0,
-            observe: trace.observer(modelId, metrics, run.task),
+          const target = targets.get(step.id);
+          if (!target) throw Error('Цель больше не доступна.');
+          if (edits.some((e) => e.target.el === target.el))
+            throw Error('Повтор изменения остановлен. Проверьте результат.');
+          const { role, name } = target.node;
+          const navigates = role === 'link' || role === 'button';
+          if (navigates && task.done.includes(name))
+            throw Error('Повторное нажатие отменено. Проверьте результат.');
+          const current = step === steps[0] ? scope : page.snapshot();
+          await perform(run, task, target, step, address, more, current, !!batch);
+          assertRunning(run);
+          trace.add('Страница', {
+            execution: `#${step.id} ${role}`,
+            verification: navigates ? 'Нажатие, эффект неизвестен' : 'Состояние совпало',
           });
-          assertRunning(run);
-          part('#usage').textContent =
-            answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
-          if (!clicked && !edits.length) {
-            await reply(answer.text, run.controller.signal);
-            stop('Ответ получен', 'answer');
-            return;
-          }
-        } else {
+          if (navigates) clicked = true;
+          else edits.push({ target, step });
+          task = { ...task, done: [...task.done, name] };
+          say(`${navigates ? 'Нажатие' : '✓'} ${name}`, 'step');
+        }
+        delete run.pending;
+        if (batch) return `Verified: ${first?.group}, ${steps.length} selected.`;
+        return clicked ? 'Click sent; outcome unknown.' : `Checked ${edits.length} fields.`;
+      };
+      if (modelId) {
+        const agent: typeof import('./agent') = await import(agentUrl.href);
+        assertRunning(run);
+        chat ??= agent.conversation(url, modelId, limit, previous);
+        const answer = await chat({
+          task,
+          interrupted,
+          checkpoint: (call) => {
+            run.call = call;
+          },
+          signal: run.controller.signal,
+          ...bind(
+            page,
+            task.mode,
+            limit,
+            vision,
+            execute,
+            (message, preview) => waitHuman(run, message, undefined, preview),
+            () => assertRunning(run),
+            (name, verified) => {
+              if (!verified) clicked = true;
+              trace.add('Страница', {
+                execution: name,
+                verification: verified ? 'Прокрутка проверена' : 'Эффект неизвестен',
+              });
+            },
+          ),
+          acted: () => clicked || edits.length > 0,
+          observe: trace.observer(modelId, metrics, run.task),
+        });
+        assertRunning(run);
+        part('#usage').textContent =
+          answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
+        if (!clicked && !edits.length) {
+          await reply(answer.text, run.controller.signal);
+          stop('Ответ получен', 'answer');
+          return;
+        }
+      } else {
+        while (true) {
+          if (task.done.length >= limit) throw Error('Достигнут лимит шагов');
           const current = frame(page, 120),
             { nodes } = current;
           const plan = await api.plan(task, nodes, run.controller.signal);
@@ -394,27 +430,25 @@ async function install(script: HTMLScriptElement, project: string) {
             return;
           }
           await execute(plan.steps, current, plan.more);
-          if (plan.more) continue;
+          if (!plan.more) break;
         }
-        const result = outcome({
-          clicked,
-          checks: edits.map(({ target, step }) => matches(target, step.value)),
-        });
-        if (result === 'failed') throw Error('Поля изменились. Проверьте результат.');
-        if (result === 'unknown') {
-          say('Нажатие отправлено. Проверьте результат на сайте.');
-          stop('Требуется проверка', result);
-        } else {
-          say(
-            edits.some((e) => e.target.group)
-              ? `Проверено на странице: ${edits.length} из ${edits.length}.`
-              : 'Проверил состояние полей на странице.',
-          );
-          stop('Проверено', result);
-        }
-        return;
       }
-      throw Error('Достигнут лимит шагов');
+      const result = outcome({
+        clicked,
+        checks: edits.map(({ target, step }) => matches(target, step.value)),
+      });
+      if (result === 'failed') throw Error('Поля изменились. Проверьте результат.');
+      if (result === 'unknown') {
+        say('Нажатие отправлено. Проверьте результат на сайте.');
+        stop('Требуется проверка', result);
+      } else {
+        say(
+          edits.some((e) => e.target.group)
+            ? `Проверено на странице: ${edits.length} из ${edits.length}.`
+            : 'Проверил состояние полей на странице.',
+        );
+        stop('Проверено', result);
+      }
     } catch (e) {
       if (active === run) {
         const message = e instanceof Error ? e.message : 'Ошибка выполнения';
@@ -464,11 +498,47 @@ async function install(script: HTMLScriptElement, project: string) {
   });
   for (const type of ['pointerdown', 'keydown', 'click', 'input', 'change', 'wheel'])
     document.addEventListener(type, human, true);
-  const saved = resume(session.get(':resume'), Date.now());
+  window.navigation?.addEventListener('navigate', (e) => {
+    if (!active?.pending || e.destination.sameDocument) return;
+    if (
+      e.navigationType === 'reload' ||
+      e.navigationType === 'traverse' ||
+      new URL(e.destination.url).origin !== location.origin
+    ) {
+      delete active.pending;
+      return;
+    }
+    active.navigation = e.signal;
+  });
+  window.addEventListener('pagehide', () => {
+    const run = active;
+    if (!run) return;
+    active = null;
+    run.controller.abort();
+    guide = null;
+    question.hidden = true;
+    busy(false);
+    if (run.pending)
+      session.set(
+        ':resume',
+        JSON.stringify({
+          ...run.pending,
+          call: run.call,
+          thread: session.get(':thread'),
+          expires: Date.now() + 45000,
+        }),
+      );
+  });
+  const saved = resume(session.get(':resume'), Date.now(), session.get(':thread'));
   session.remove(':resume');
-  if (saved) {
-    setOpen(true);
-    void start(saved);
+  if (saved && !!saved.call === !!modelId && document.referrer.startsWith(location.origin + '/')) {
+    setOpen(true, false);
+    const index = previous
+      .map((l) => (l.who === 'user' ? l.text : null))
+      .lastIndexOf(saved.initial.goal);
+    previous = index < 0 ? [] : previous.slice(0, index);
+    say(`Переход после «${saved.initial.done.at(-1)}». Проверяю новую страницу.`, 'step');
+    void start(saved.initial, saved.call);
   }
 }
 

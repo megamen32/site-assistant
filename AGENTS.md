@@ -3,6 +3,8 @@
 ADRs: yes — `docs/adr/`
 
 Start with [ADR-0001: browser agent, Embedded tools and diagnostics](docs/adr/0001-browser-agent.md).
+Follow [ADR-0002: reuse the agent loop and continue across documents](docs/adr/0002-agent-continuation.md).
+Read upstream source before adding orchestration. Cover each agent scenario with a synthetic mini-site and check observable effects.
 An accepted decision is a target. Check [the pilot](docs/browser-agent.md) and the
 running widget before claiming a feature is available.
 

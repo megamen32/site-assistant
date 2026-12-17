@@ -10,6 +10,12 @@ export type Control = Readonly<{
 }>;
 export type Step = Readonly<{ id: number; value: Value }>;
 export type Task = Readonly<{ goal: string; mode: Mode; task: string; done: readonly string[] }>;
+export type InterruptedCall = {
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+  remaining: number;
+};
 export type Settings = Readonly<{
   agent?: string;
   vision?: boolean;
@@ -59,12 +65,14 @@ export function outcome({ clicked, checks }: { clicked: boolean; checks: readonl
 export const isMode = (mode: unknown): mode is Mode =>
   mode === 'do' || mode === 'show' || mode === 'explain';
 
-export function resume(raw: string | null, now: number): Task | null {
+export function resume(raw: string | null, now: number, thread: string | null) {
   if (!raw) return null;
   try {
     const data: unknown = JSON.parse(raw);
     if (
       !record(data) ||
+      !thread ||
+      data.thread !== thread ||
       typeof data.expires !== 'number' ||
       data.expires <= now ||
       data.expires > now + 45000
@@ -76,10 +84,24 @@ export function resume(raw: string | null, now: number): Task | null {
       typeof goal !== 'string' ||
       !isMode(mode) ||
       !Array.isArray(done) ||
+      !done.length ||
+      done.length > 30 ||
       !done.every((x) => typeof x === 'string')
     )
       return null;
-    return { task, goal, mode, done };
+    const call = data.call;
+    if (
+      call !== undefined &&
+      (!record(call) ||
+        typeof call.toolCallId !== 'string' ||
+        typeof call.toolName !== 'string' ||
+        typeof call.remaining !== 'number' ||
+        !Number.isInteger(call.remaining) ||
+        call.remaining < 0 ||
+        call.remaining > 30)
+    )
+      return null;
+    return { initial: { task, goal, mode, done }, call: call as InterruptedCall | undefined };
   } catch {
     return null;
   }

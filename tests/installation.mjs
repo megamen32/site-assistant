@@ -13,6 +13,7 @@ import {
 import { checkLanding } from './landing.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
 import { checkSharing, checkHistory } from './continuity.mjs';
+import { travelPage, travelSteps, checkTravel } from './travel.mjs';
 import { checkMarkdown, markdownAnswer } from './markdown.mjs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -33,7 +34,7 @@ const provider = await listen(async (req, res) => {
     calls.push({ messages, tools, auth: req.headers.authorization });
     const goal = messages.at(-1).content;
     if (goal === 'Лимит поставщика') return res.writeHead(429).end();
-    const steps = requestedSteps(messages);
+    const steps = travelSteps(messages) ?? requestedSteps(messages);
     const message = steps
       ? {
           role: 'assistant',
@@ -97,6 +98,7 @@ const provider = await listen(async (req, res) => {
 let snippet = '',
   writes = 0;
 const site = await listen((req, res) => {
+  if (req.url.startsWith('/travel/')) return travelPage(req, res, snippet);
   if (req.method === 'POST') writes++;
   res.setHeader('content-type', 'text/html;charset=utf-8');
   res.end(`<!doctype html><body data-sa-id="${req.url === '/' ? 'start' : 'address'}">
@@ -414,6 +416,7 @@ try {
   await checkCorrection({ p, ask, site, calls });
   await checkDisconnect({ p, ask, finished, site, calls });
   await checkHistory({ p, ask, finished, site, calls });
+  await checkTravel({ p, ask, finished, site, calls });
   await checkSharing({ owner, browser, base });
   assert.equal(writes, 0);
   assert.deepEqual(errors, []);

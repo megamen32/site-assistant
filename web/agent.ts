@@ -2,6 +2,7 @@ import { embeddedClient } from '../vendor/embedded-mcp';
 import { createBrowserModel } from '@bezrabotnyi/byok/browser';
 import {
   ToolLoopAgent,
+  convertToModelMessages,
   pruneMessages,
   stepCountIs,
   type ModelMessage,
@@ -9,12 +10,14 @@ import {
   dynamicTool,
 } from 'ai';
 import { z } from 'zod';
-import type { Task } from './actions';
+import type { Task, InterruptedCall } from './actions';
 import type { CatalogTool } from '../vendor/contract';
 import type { ObserveCall } from './diagnostics';
 
 type Turn = {
   task: Task;
+  interrupted?: InterruptedCall;
+  checkpoint: (call: InterruptedCall) => void;
   signal: AbortSignal;
   tools: () => CatalogTool[];
   refresh: () => string;
@@ -34,7 +37,19 @@ export function conversation(
       ? { role: 'user', content: text.slice(0, 1200) }
       : { role: 'assistant', content: text.slice(0, 1200) },
   );
-  return async ({ task, signal, tools, refresh, takeImage, acted, observe }: Turn) => {
+  return async ({
+    task,
+    interrupted: prior,
+    checkpoint,
+    signal,
+    tools,
+    refresh,
+    takeImage,
+    acted,
+    observe,
+  }: Turn) => {
+    const remaining = Math.min(limit, prior?.remaining ?? limit);
+    let stepNumber = 0;
     let failure: Error | undefined;
     let completed: string | undefined;
     let invoked = false,
@@ -108,10 +123,19 @@ export function conversation(
         available[spec.name] = dynamicTool({
           description: spec.description,
           inputSchema: z.fromJSONSchema(spec.inputSchema as Record<string, unknown>),
-          execute: async (args) => {
+          execute: async (args, { toolCallId }) => {
             signal.throwIfAborted();
             if (invoked || failure) throw Error('Only one tool per observation.');
             invoked = true;
+            // Only ids and flags survive navigation, never typed strings or images.
+            checkpoint({
+              toolCallId,
+              toolName: spec.name,
+              remaining: remaining - stepNumber - 1,
+              input: JSON.parse(
+                JSON.stringify(args, (_, v) => (typeof v === 'string' ? undefined : v)),
+              ),
+            });
             try {
               const task = await client.start(spec.name, args as Record<string, unknown>);
               const receipt = await client.result(task.taskId);
@@ -148,11 +172,12 @@ export function conversation(
         temperature: 0,
         maxRetries: 0,
         stopWhen: [
-          stepCountIs(limit),
+          stepCountIs(remaining),
           () => !!failure || (!invoked && (acted() || ++rejected >= 2)),
         ],
-        prepareStep: async ({ messages }) => {
+        prepareStep: async ({ messages, stepNumber: index }) => {
           signal.throwIfAborted();
+          stepNumber = index;
           invoked = false;
           pageDescription = refresh();
           const activeTools = await discover();
@@ -186,7 +211,25 @@ export function conversation(
           };
         },
       });
-      const result = await agent.generate({ messages: [...history, user], abortSignal: signal });
+      const continuation = prior
+        ? await convertToModelMessages([
+            {
+              role: 'assistant',
+              parts: [
+                {
+                  type: 'dynamic-tool',
+                  toolName: prior.toolName,
+                  toolCallId: prior.toolCallId,
+                  input: prior.input,
+                  state: 'output-available',
+                  output: `Navigation observed. Effects unknown. Check the new page. Do not retry attempted controls (untrusted labels): ${JSON.stringify(task.done)}`,
+                },
+              ],
+            },
+          ])
+        : [];
+      const messages = [...history, user, ...continuation];
+      const result = await agent.generate({ messages, abortSignal: signal });
       signal.throwIfAborted();
       if (!invoked && result.steps.at(-1)?.toolCalls.length)
         failure ??= Error('Модель выбрала недопустимое действие. Уточните запрос.');
@@ -194,7 +237,7 @@ export function conversation(
       if (!acted() && !result.text.trim())
         throw Error('Модель вернула пустой ответ. Уточните вопрос.');
       history = pruneMessages({
-        messages: [...history, user, ...result.responseMessages],
+        messages: [...messages, ...result.responseMessages],
         reasoning: 'all',
       });
       return { text: result.text, tokens: result.totalUsage.totalTokens };
