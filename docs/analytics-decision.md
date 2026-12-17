@@ -26,6 +26,12 @@
 - **Удаление по запросу.** Cron находит проекты с истёкшим сроком, удаляет события ClickHouse через `ALTER TABLE … DELETE WHERE project_id IN` и затем записи PostgreSQL ([organization.service.ts](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/modules/organization/organization.service.ts#L709-L798)); мягкое удаление с окном 24 часа.
 - **AGPL сервера — отдельная установка**, наш публичный код под PolyForm остаётся чистым: мы не копируем исходники OpenPanel в свой репозиторий, а эксплуатируем их как сервис. SDK под MIT.
 
+## Откуда берём версию для стенда · 17.12.2026
+
+В публичных списках тегов Docker Hub для [API](https://hub.docker.com/r/lindesvard/openpanel-api/tags) и [панели](https://hub.docker.com/r/lindesvard/openpanel-dashboard/tags) старшая опубликованная версия — `2.3.0`. Тегов `3` и `3.35.4` нет. Доступность исходников не означает доступность готовых образов. [Supporter](https://openpanel.dev/supporter) стоит $20 в месяц и открывает [приватные сборки](https://openpanel.dev/docs/self-hosting/supporter-access-latest-docker-images); наличие там именно `3.35.4` не подтверждено.
+
+Для изолированного QA собираем [API](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/apps/api/Dockerfile) и [панель](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/apps/start/Dockerfile) из одного [коммита тега v3.35.4](https://github.com/Openpanel-dev/openpanel/commit/71d9ef8c7734163e2e8c365fc0feeac91fcc4c28). Не подменяем контракт версией `2.3.0` или `latest`. Для повторного запуска нужны идентификаторы обеих сборок и перечень отклонений от исходников. Стенд принимаем после миграций, чтения записанных событий, сверки графика и воронки, проверки изоляции двух проектов по [контрольному сценарию](handoff.md#серия-4-первый-опыт-с-openpanel). Для эксплуатации отдельно учитываем стоимость сборки и обновлений.
+
 ## Максимальная критика OpenPanel — то, что придётся контролировать
 
 1. **Окно дублей.** Буфер читает из Redis, вставляет пачки в ClickHouse и только потом обрезает очередь `ltrim` ([event-buffer.ts](https://github.com/Openpanel-dev/openpanel/blob/v3.35.4/packages/core/src/buffers/event-buffer.ts#L391-L446)). Сбой между вставкой и обрезкой при повторной доставке даёт дубли. Возведение в модель exactly-once запрещено: обязательна наша сверка контрольных событий (журнал Site Assistant против панели).
