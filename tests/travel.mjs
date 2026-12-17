@@ -51,7 +51,7 @@ export async function checkTravel({ p, ask, finished, site, calls }) {
   for (const kind of ['mpa', 'spa', 'hybrid']) {
     await p.goto(`${site.origin}/travel/${kind}/start?sa=dev`);
     await fresh(p);
-    await p.click('#full');
+    await p.selectOption('#approve', 'auto');
     const before = bookings,
       n = calls.length;
     tasks.length = 0;
@@ -63,7 +63,7 @@ export async function checkTravel({ p, ask, finished, site, calls }) {
     assert.equal(new Set(tasks).size, 1);
     assert.ok(tasks[0]);
     assert.equal(await p.locator('#feed .user').count(), 1);
-    assert.equal(await p.getAttribute('#full', 'aria-pressed'), 'true');
+    assert.equal(await p.inputValue('#approve'), 'auto');
     const receipt = calls
       .slice(n)
       .find((c) => c.messages[0].content.includes('"name":"Пункт назначения"'));
@@ -82,7 +82,7 @@ export async function checkTravel({ p, ask, finished, site, calls }) {
   const start = `${site.origin}/travel/mpa/start?sa=dev`;
   await p.goto(start);
   await fresh(p);
-  await p.click('#approve [value=always]');
+  await p.selectOption('#approve', 'always');
   await ask(goal);
   await p.click('#yes');
   await p.waitForURL(/\/route$/);
@@ -103,7 +103,7 @@ export async function checkTravel({ p, ask, finished, site, calls }) {
   });
   await p.goto(start);
   await fresh(p);
-  await p.click('#full');
+  await p.selectOption('#approve', 'auto');
   await ask(goal);
   await p.waitForURL(/\/receipt$/);
   await finished();

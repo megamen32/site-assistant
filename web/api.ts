@@ -18,10 +18,14 @@ function parseSettings(data: unknown): Settings {
     throw Error(invalid);
   return {
     name,
+    voice: data.voice === true,
     analytics,
     steps,
     confirm,
     agent: typeof data.agent === 'string' ? data.agent : undefined,
+    requestBytes: typeof data.requestBytes === 'number' ? data.requestBytes : 65536,
+    taskBudget: typeof data.taskBudget === 'number' ? data.taskBudget : undefined,
+    agentOutput: typeof data.agentOutput === 'number' ? data.agentOutput : undefined,
     vision: Array.isArray(data.inputTypes) && data.inputTypes.includes('image'),
   };
 }

@@ -9,7 +9,7 @@ export async function fresh(p) {
 export async function checkHistory({ p, ask, finished, site, calls }) {
   await p.goto(site.origin + '/?sa=dev');
   await fresh(p);
-  await p.getByRole('button', { name: 'Полный доступ', exact: true }).click();
+  await p.selectOption('#approve', 'auto');
   await ask('Первый вопрос про поездку', 'explain');
   await finished();
   const n = calls.length;
@@ -17,7 +17,7 @@ export async function checkHistory({ p, ask, finished, site, calls }) {
   await p.waitForURL(site.origin + '/address');
   await p.locator('#panel:visible').waitFor();
   assert.match(await p.innerText('#feed'), /Первый вопрос про поездку/);
-  assert.equal(await p.getAttribute('#full', 'aria-pressed'), 'true');
+  assert.equal(await p.inputValue('#approve'), 'auto');
   assert.equal(calls.length, n);
   await ask('Уточнение', 'explain');
   await finished();

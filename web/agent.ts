@@ -31,6 +31,8 @@ export function conversation(
   modelId: string,
   limit: number,
   previous: readonly import('./feed').Line[] = [],
+  meter: (bytes: number) => void = () => {},
+  requestBytes = 65536,
 ) {
   let history: ModelMessage[] = previous.map(({ who, text }) =>
     who === 'user'
@@ -64,13 +66,22 @@ export function conversation(
         const operation = crypto.randomUUID(),
           started = performance.now();
         const elapsed = () => Math.round(performance.now() - started);
+        const payload = JSON.stringify({ ...request, task: task.task, operation });
+        const bytes = new TextEncoder().encode(payload).length;
+        meter(bytes);
+        if (bytes > requestBytes) {
+          failure = Error(
+            'Запрос превышает лимит проекта. Начните новый чат или увеличьте лимит в кабинете.',
+          );
+          throw failure;
+        }
         const response = await fetch(new URL('chat/completions', base), {
           method: 'POST',
           credentials: 'omit',
           referrerPolicy: 'no-referrer',
           signal,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...request, task: task.task, operation }),
+          body: payload,
         }).catch((e) => {
           if (signal.aborted) throw e;
           observe?.(request, {}, 0, operation, elapsed(), pageDescription, completed);

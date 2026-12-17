@@ -19,6 +19,10 @@ export type InterruptedCall = {
 export type Settings = Readonly<{
   agent?: string;
   vision?: boolean;
+  voice?: boolean;
+  requestBytes: number;
+  taskBudget?: number;
+  agentOutput?: number;
   name: string;
   analytics: boolean;
   steps: number;

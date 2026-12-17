@@ -187,6 +187,8 @@ try {
   await owner.click('#new');
   const id = await owner.inputValue('#project');
   await owner.fill('[name=origin]', site.origin);
+  assert.equal(await owner.inputValue('[name=request_kib]'), '1024');
+  await owner.fill('[name=request_kib]', '96');
   await owner.selectOption('#models', 'second');
   await owner.check('[name=enabled]');
   await owner.check('[name=analytics]');
@@ -202,6 +204,25 @@ try {
     headers: { Origin: base },
   });
   assert.equal(wrong.status, 403);
+  const config = await fetch(`${base}/v1/${id}/config`, {
+    method: 'POST',
+    headers: { Origin: site.origin },
+  });
+  assert.equal((await config.json()).requestBytes, 96 * 1024);
+  const large = (kib) =>
+    fetch(`${base}/v1/${id}/chat/completions`, {
+      method: 'POST',
+      headers: { Origin: site.origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        task: 'test',
+        operation: 'test',
+        model: 'not-the-project-model',
+        messages: [{ role: 'user', content: 'a'.repeat(kib * 1024) }],
+      }),
+    });
+  assert.equal((await large(77)).status, 400, 'over 64 KiB must reach project validation');
+  assert.equal((await large(100)).status, 413, 'above the project limit must be refused');
+
   const p = await browser.newPage();
   p.setDefaultTimeout(6000);
   const errors = [];
@@ -254,11 +275,13 @@ try {
     document.body.append(cover);
   });
   await ask('flag');
+  await p.locator('#yes:visible').click();
   await finished();
   assert.equal(await check.isChecked(), false, 'must not click through an overlay');
   assert.equal(await p.innerText('#status'), 'Остановлено');
   await p.locator('#overlay').evaluate((el) => el.remove());
   await ask('flag');
+  await p.locator('#yes:visible').click();
   await finished();
   assert.ok(await check.isChecked());
   assert.equal(await p.innerText('#status'), 'Проверено');
@@ -348,6 +371,7 @@ try {
   await p.click('#launcher');
   assert.equal(await p.evaluate(() => window.devLoaded), true);
   await ask('Включи доставку');
+  await p.locator('#yes:visible').click();
   await finished();
   assert.equal(await check.isChecked(), true, await p.innerText('#feed'));
   assert.equal(await p.innerText('#status'), 'Проверено', await p.innerText('#feed'));
@@ -401,6 +425,7 @@ try {
     { times: 1 },
   );
   await ask('Введи Казань');
+  await p.locator('#yes:visible').click();
   await finished();
   assert.equal(await city.inputValue(), 'Казань');
   assert.match(calls.at(-1).messages[0].content, /Город/);

@@ -17,6 +17,20 @@ server {
         proxy_set_header Host $host;
         proxy_set_header Cookie "sa_session=$cookie_sa_session";
     }
+    location ~ ^/v1/[a-zA-Z0-9_-]+/voice$ {
+        client_max_body_size 1m;
+        proxy_pass http://127.0.0.1:37878;
+        proxy_set_header Host $host;
+        proxy_set_header Cookie "";
+        proxy_read_timeout 80s;
+    }
+    location ~ ^/v1/[a-zA-Z0-9_-]+/chat/completions$ {
+        client_max_body_size 4m;
+        proxy_pass http://127.0.0.1:37878;
+        proxy_set_header Host $host;
+        proxy_set_header Cookie "";
+        proxy_read_timeout 120s;
+    }
     location / {
         proxy_pass http://127.0.0.1:37878;
         proxy_set_header Host $host;
