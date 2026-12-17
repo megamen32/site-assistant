@@ -12,6 +12,11 @@ server {
     ssl_certificate /etc/letsencrypt/live/site-assistant.bezrabotnyi.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/site-assistant.bezrabotnyi.com/privkey.pem;
     client_max_body_size 64k;
+    location ~ ^/admin/ {
+        proxy_pass http://127.0.0.1:37878;
+        proxy_set_header Host $host;
+        proxy_set_header Cookie "sa_session=$cookie_sa_session";
+    }
     location / {
         proxy_pass http://127.0.0.1:37878;
         proxy_set_header Host $host;
