@@ -3,7 +3,9 @@ mod agent_probe;
 mod auth;
 mod gateway;
 mod pages;
+mod pg_store;
 mod policy;
+#[cfg(test)]
 mod store;
 #[cfg(test)]
 mod umami_probe;
@@ -15,20 +17,16 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use pg_store::*;
 use policy::*;
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    env,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
-use store::*;
+use sqlx::PgPool;
+use std::{env, sync::Arc, time::Duration};
 
 #[derive(Clone)]
 struct App {
-    db: Arc<Mutex<Connection>>,
+    db: PgPool,
     http: reqwest::Client,
     profiles: Arc<Vec<Provider>>,
     admin: Arc<String>,
@@ -98,10 +96,7 @@ const MODEL: ErrResp = (
 type Js = Api<Json<Value>>;
 
 impl App {
-    fn db(&self) -> Api<std::sync::MutexGuard<'_, Connection>> {
-        self.db.lock().map_err(|_| INTERNAL)
-    }
-    fn owner(&self, h: &HeaderMap) -> Api<()> {
+    async fn owner(&self, h: &HeaderMap) -> Api<()> {
         if !self.admin.is_empty()
             && h.get("authorization")
                 .and_then(|v| v.to_str().ok())
@@ -110,11 +105,11 @@ impl App {
         {
             Ok(())
         } else {
-            auth::check(self, h)
+            auth::check(self, h).await
         }
     }
-    fn project(&self, h: &HeaderMap, id: &str) -> Api<Project> {
-        let p = load(&*self.db()?, id)?;
+    async fn project(&self, h: &HeaderMap, id: &str) -> Api<Project> {
+        let p = load(&self.db, id).await?;
         if !p.enabled || h.get("origin").and_then(|v| v.to_str().ok()) != Some(&p.origin) {
             return Err(DENIED);
         }
@@ -123,13 +118,13 @@ impl App {
 }
 
 async fn admin(State(a): State<App>, h: HeaderMap) -> Js {
-    if let Some(id) = auth::scope(&a, &h)? {
-        let p = load(&*a.db()?, &id)?;
+    if let Some(id) = auth::scope(&a, &h).await? {
+        let p = load(&a.db, &id).await?;
         return Ok(Json(
             json!({"readonly":true,"projects":{(id):{"origin":p.origin,"monthly":p.monthly}},"models":[]}),
         ));
     }
-    let projects = list(&*a.db()?)?;
+    let projects = list(&a.db).await?;
     let models: Vec<_> = a
         .profiles
         .iter()
@@ -143,7 +138,7 @@ async fn save(
     h: HeaderMap,
     Json(p): Json<Project>,
 ) -> Js {
-    a.owner(&h)?;
+    a.owner(&h).await?;
     let url = reqwest::Url::parse(&p.origin).map_err(|_| INVALID)?;
     if !slug(&id)
         || url.origin().ascii_serialization() != p.origin
@@ -161,17 +156,20 @@ async fn save(
     {
         return Err(INVALID);
     }
-    save_project(&*a.db()?, &id, &p)?;
+    save_project(&a.db, &id, &p).await?;
     Ok(Json(json!({"saved":true})))
 }
 async fn stats(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> Js {
-    if auth::scope(&a, &h)?.is_some_and(|allowed| allowed != id) {
+    if auth::scope(&a, &h)
+        .await?
+        .is_some_and(|allowed| allowed != id)
+    {
         return Err(DENIED);
     }
-    Ok(Json(report(&*a.db()?, &id)?))
+    Ok(Json(report(&a.db, &id).await?))
 }
 async fn config(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> Js {
-    let p = a.project(&h, &id)?;
+    let p = a.project(&h, &id).await?;
     let agent = a
         .profiles
         .iter()
@@ -186,11 +184,11 @@ async fn events(
     h: HeaderMap,
     Json(batch): Json<Vec<Event>>,
 ) -> Js {
-    let p = a.project(&h, &id)?;
+    let p = a.project(&h, &id).await?;
     if !p.analytics {
         return Err(DENIED);
     }
-    collect(&mut *a.db()?, &id, &batch)?;
+    collect(&a.db, &id, &batch).await?;
     Ok(Json(json!({"accepted":true})))
 }
 #[derive(Deserialize)]
@@ -228,7 +226,7 @@ async fn plan(
     h: HeaderMap,
     Json(q): Json<Ask>,
 ) -> Js {
-    let p = a.project(&h, &id)?;
+    let p = a.project(&h, &id).await?;
     if !slug(&q.task)
         || !slug(&q.operation)
         || q.goal.trim().is_empty()
@@ -274,7 +272,7 @@ async fn plan(
         op: &q.operation,
         provider,
     };
-    reserve_call(&mut *a.db()?, &bill, &p, reserve)?;
+    reserve_call(&a.db, &bill, &p, reserve).await?;
     // Keep the reservation on disconnect until the provider reports actual usage.
     let mut body = json!({"model":provider.model,"temperature":0,"max_tokens":768,"response_format":{"type":"json_object"},"messages":[{"role":"system","content":system},{"role":"user","content":user}]});
     if provider.url.contains(":11434/") {
@@ -313,7 +311,7 @@ async fn plan(
             .ok_or(MODEL)?;
         if let (Some(i), Some(o)) = (input, output) {
             settle(
-                &*a.db()?,
+                &a.db,
                 &Bill {
                     project: &id,
                     task: &q.task,
@@ -323,13 +321,14 @@ async fn plan(
                 i,
                 o,
                 result.is_some(),
-            )?;
+            )
+            .await?;
         }
         let result = result.ok_or(MODEL)?;
         if result.steps.len() + q.done.len() > p.steps {
             return Err(LIMIT);
         }
-        let current = a.project(&h, &id)?;
+        let current = a.project(&h, &id).await?;
         if current.model != p.model || current.confirm != p.confirm {
             return Err(DENIED);
         }
@@ -364,12 +363,15 @@ async fn main() {
         return pages::export_widget();
     }
     let bind = env::var("LISTEN").unwrap_or("127.0.0.1:37878".into());
-    let path = env::var("DB_PATH").unwrap_or("site.sqlite".into());
+    let database_url = env::var("DATABASE_URL").expect("DATABASE_URL is required");
+    let db = pg_store::connect(&database_url)
+        .await
+        .expect("PostgreSQL connection and schema");
     if env::args().nth(1).as_deref() == Some("--set-password") {
-        return auth::set_password(&path).expect("set owner password");
+        return auth::set_password(&db).await.expect("set owner password");
     }
     let origin = env::var("SITE_ORIGIN").unwrap_or_else(|_| format!("http://{bind}"));
-    let profiles:Vec<Provider>=serde_json::from_str(&env::var("PROVIDERS").unwrap_or_else(|_|r#"[{"model":"qwen3.5:4b","url":"http://127.0.0.1:11434/v1/chat/completions"},{"model":"qwen3.5:2b","url":"http://127.0.0.1:11434/v1/chat/completions"}]"#.into())).expect("PROVIDERS must be a JSON array");
+    let mut profiles:Vec<Provider>=serde_json::from_str(&env::var("PROVIDERS").unwrap_or_else(|_|r#"[{"model":"qwen3.5:4b","url":"http://127.0.0.1:11434/v1/chat/completions"},{"model":"qwen3.5:2b","url":"http://127.0.0.1:11434/v1/chat/completions"}]"#.into())).expect("PROVIDERS must be a JSON array");
     assert!(
         !profiles.is_empty()
             && profiles.iter().all(|m| m.input >= 0
@@ -377,12 +379,21 @@ async fn main() {
                 && (m.key_env.is_empty() || env::var(&m.key_env).is_ok())),
         "missing provider settings"
     );
-    let db = init(&path, &origin, &profiles[0].model).expect("database");
-    auth::init(&db).expect("owner database");
+    if let Ok(model) = env::var("SITE_ASSISTANT_DEFAULT_MODEL") {
+        let index = profiles
+            .iter()
+            .position(|p| p.model == model)
+            .expect("SITE_ASSISTANT_DEFAULT_MODEL must name a configured provider");
+        let primary = profiles.remove(index);
+        profiles.insert(0, primary);
+    }
+    init(&db, &origin, &profiles[0].model)
+        .await
+        .expect("database seed");
     let token = env::var("ADMIN_TOKEN").unwrap_or_default();
     assert!(token.is_empty() || token.len() >= 32);
     let state = App {
-        db: Arc::new(Mutex::new(db)),
+        db,
         profiles: Arc::new(profiles),
         admin: Arc::new(token),
         secure: origin.starts_with("https://"),
@@ -425,9 +436,9 @@ async fn main() {
             "/admin/transcripts/{project}",
             get(
                 |a: State<App>, p: axum::extract::Path<String>, h: HeaderMap| async move {
-                    a.owner(&h)?;
-                    store::load(&*a.db()?, &p.0)?;
-                    store::trace_list(&*a.db()?, &p.0).map(Json)
+                    a.owner(&h).await?;
+                    pg_store::load(&a.db, &p.0).await?;
+                    pg_store::trace_list(&a.db, &p.0).await.map(Json)
                 },
             ),
         )
@@ -435,13 +446,22 @@ async fn main() {
             "/admin/transcripts/{project}/{row}",
             get(
                 |a: State<App>, p: axum::extract::Path<(String, i64)>, h: HeaderMap| async move {
-                    a.owner(&h)?;
-                    store::load(&*a.db()?, &p.0.0)?;
-                    store::trace_get(&*a.db()?, &p.0.0, p.1).map(Json)
+                    a.owner(&h).await?;
+                    pg_store::load(&a.db, &p.0.0).await?;
+                    pg_store::trace_get(&a.db, &p.0.0, p.1).await.map(Json)
                 },
             ),
         )
-        .route("/health", get(|| async { "ready" }))
+        .route(
+            "/health",
+            get(|State(a): State<App>| async move {
+                sqlx::query("SELECT 1")
+                    .execute(&a.db)
+                    .await
+                    .map(|_| "ready")
+                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+            }),
+        )
         .layer(DefaultBodyLimit::max(1_048_576))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(bind).await.unwrap();

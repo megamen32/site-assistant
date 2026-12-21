@@ -1,6 +1,8 @@
 //! Opt-in experiment: only synthetic data and a new site on a disposable Umami instance.
 use super::*;
+use crate::store::{Event, collect, init};
 use anyhow::{Context, Result};
+use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -1,5 +1,7 @@
 //! Opt-in wire experiment. Only a loopback model and the isolated Chrome fixture.
 use super::*;
+use crate::store::{Bill, init, load, report, reserve_call, settle};
+use rusqlite::Connection;
 
 fn first(path: &str, question: &Ask) -> Value {
     let task = json!({"request":question.goal,"controls":question.nodes}).to_string();

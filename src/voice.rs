@@ -2,6 +2,7 @@ use super::*;
 use axum::body::Bytes;
 use ring::rand::{SecureRandom, SystemRandom};
 use std::sync::LazyLock;
+use std::sync::Mutex;
 use std::time::Instant;
 
 pub(super) const MAX_AUDIO: usize = 1024 * 1024;
@@ -32,7 +33,7 @@ pub(super) async fn transcribe(
     headers: HeaderMap,
     audio: Bytes,
 ) -> Js {
-    app.project(&headers, &id)?;
+    app.project(&headers, &id).await?;
     if !enabled() {
         return Err(DENIED);
     }

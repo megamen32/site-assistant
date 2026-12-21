@@ -1,4 +1,6 @@
 use super::*;
+use crate::store::{Bill, init, load, report, reserve_call, settle};
+use rusqlite::Connection;
 mod replay;
 use agent_sdk::{
     AgentConfig, AgentInput, CancellationToken, ExternalToolResult, InMemoryEventStore,
