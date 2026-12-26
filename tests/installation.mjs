@@ -28,6 +28,7 @@ const listen = async (handler) => {
 const prompts = [];
 const calls = [];
 const provider = await listen(async (req, res) => {
+  if (req.method !== 'POST') return res.writeHead(405).end();
   let body = '';
   for await (const chunk of req) body += chunk;
   const { messages, model, tools } = JSON.parse(body);
@@ -463,6 +464,7 @@ try {
   await checkFlags({ p, ask, finished, owner, site, report, posted });
   await checkMarkdown({ p, ask, finished, site });
   await checkMobileAction({ p, ask, finished, site });
+  await (await import('./aim.mjs')).checkAim({ p, ask, finished, site });
   await checkCorrection({ p, ask, site, calls });
   await checkDisconnect({ p, ask, finished, site, calls });
   await checkHistory({ p, ask, finished, site, calls });

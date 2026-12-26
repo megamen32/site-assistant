@@ -19,6 +19,7 @@ import { messages } from './feed';
 import {
   apply,
   connectPage,
+  highlight,
   matches,
   point,
   privateControl,
@@ -254,9 +255,10 @@ async function install(script: HTMLScriptElement, project: string) {
     const navigates = node.role === 'link' || node.role === 'button';
     const click = navigates || node.role === 'check';
     const panel = part('#panel');
-    const { x, y } = point(el);
-    if (t.group || document.elementFromPoint(x, y) === mount) panel.classList.add('acting');
-    panel.classList.toggle('above', y > innerHeight / 2);
+    const unavailable = () => {
+      say(`«${node.name}»: элемент исчез, движется или перекрыт. Действие отменено.`);
+      stop('Остановлено', 'failed');
+    };
     status(node.name);
     const arm = () => {
       if (more && navigates) run.pending = { ...task, done: [...task.done, node.name] };
@@ -278,31 +280,54 @@ async function install(script: HTMLScriptElement, project: string) {
       }
     };
     if (decision === 'guide') {
-      await waitHuman(run, promptFor(t.node, value, true), { t, value });
+      const clear = highlight(el, panel, mount, unavailable);
+      try {
+        await waitHuman(run, promptFor(t.node, value, true), { t, value });
+      } finally {
+        clear();
+      }
       arm();
       if (navigates) await settle();
       return;
     }
+    let aim = point(el, panel, mount);
     if (!confirmed && (approval === 'always' || decision === 'confirm' || t.group))
       await waitHuman(run, promptFor(t.node, value, false));
-    await delay(370);
-    assertRunning(run);
-    recheck(t, address);
-    arm();
-    issuing = el;
-    try {
-      // Other catalog entries can change while the model runs. The exact field was rechecked above.
-      const current = node.role === 'text' || t.group ? page.snapshot() : scope;
-      const result = await apply(page, current, `${task.task}:${task.done.length}`, t, value);
-      if (result.replayed || result.status === 'unknown') {
-        say('Проверьте результат на сайте. Повторять действие не буду.');
-        return stop('Требуется проверка', 'unknown');
+    for (let attempt = 0; ; attempt++) {
+      await delay(440);
+      assertRunning(run);
+      recheck(t, address);
+      const next = point(el, panel, mount);
+      const moved = next.x !== aim.x || next.y !== aim.y;
+      aim = next;
+      if (moved || !el.contains(document.elementFromPoint(aim.x, aim.y))) {
+        if (attempt < 3) continue;
+        return unavailable();
       }
-      if (result.status !== 'verified' && result.status !== 'applied')
-        throw Error('Элемент изменился или недоступен. Проверьте страницу.');
-      metrics.event(click ? 'click' : 'change', 'agent', run.task, el);
-    } finally {
-      issuing = null;
+      arm();
+      issuing = el;
+      try {
+        const current = attempt || node.role === 'text' || t.group ? page.snapshot() : scope;
+        const result = await apply(page, current, `${task.task}:${task.done.length}`, t, value);
+        if (result.replayed || result.status === 'unknown') {
+          say('Проверьте результат на сайте. Повторять действие не буду.');
+          return stop('Требуется проверка', 'unknown');
+        }
+        if (
+          result.status === 'stale' ||
+          (result.status === 'blocked' && result.reason === 'Target is obscured')
+        ) {
+          delete run.pending;
+          if (attempt < 3) continue;
+          return unavailable();
+        }
+        if (result.status !== 'verified' && result.status !== 'applied')
+          throw Error('Элемент изменился или недоступен. Проверьте страницу.');
+        metrics.event(click ? 'click' : 'change', 'agent', run.task, el);
+        break;
+      } finally {
+        issuing = null;
+      }
     }
     await settle();
     if (navigates) {

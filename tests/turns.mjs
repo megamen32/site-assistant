@@ -5,6 +5,10 @@ const save = 'Нажми «Записать»';
 
 export function requestedSteps(messages) {
   const { role, content } = messages.at(-1);
+  if (content === 'Нажми кнопку') return { name: 'browser_click', args: { id: 4 } };
+  if (content === 'Повтори выбор') return { name: 'browser_click', args: { id: 999 } };
+  if (role === 'tool' && messages.at(-3)?.content === 'Повтори выбор')
+    return { name: 'browser_click', args: { id: 4 } };
   if (content === 'Сначала доставка, затем район') return [{ id: 3, value: true }];
   if (role === 'tool' && messages.at(-3)?.content === 'Сначала доставка, затем район') {
     const id = messages[0].content.match(/"id":(\d+),"role":"text","name":"Район"/);

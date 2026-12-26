@@ -172,13 +172,45 @@ export function recheck(t: Target, address: string) {
     throw Error('Переход за пределы этой вкладки доступен вручную.');
 }
 
-export function point(el: HTMLElement) {
-  el.scrollIntoView({ block: el.dataset.saGroup ? 'center' : 'nearest', behavior: 'instant' });
+export function point(
+  el: HTMLElement,
+  panel: HTMLElement,
+  mount: HTMLElement,
+  previous?: { x: number; y: number },
+) {
+  if (!previous)
+    el.scrollIntoView({ block: el.dataset.saGroup ? 'center' : 'nearest', behavior: 'instant' });
   const box = el.getBoundingClientRect();
   const x = (Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2;
   const y = (Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2;
-  driver.paintCursor('move', x, y);
+  if (el.dataset.saGroup || document.elementFromPoint(x, y) === mount)
+    panel.classList.add('acting');
+  panel.classList.toggle('above', y > innerHeight / 2);
+  if (previous?.x !== x || previous.y !== y) driver.paintCursor('move', x, y);
   return { x, y };
+}
+
+export function highlight(
+  el: HTMLElement,
+  panel: HTMLElement,
+  mount: HTMLElement,
+  removed: () => void,
+) {
+  const outline = el.animate(
+    { outline: ['3px solid #a855f7', '3px solid #a855f7'], outlineOffset: ['3px', '3px'] },
+    { duration: 1000, iterations: Infinity },
+  );
+  let aim = point(el, panel, mount);
+  const follow = () => {
+    if (!el.isConnected) return removed();
+    aim = point(el, panel, mount, aim);
+    frameId = requestAnimationFrame(follow);
+  };
+  let frameId = requestAnimationFrame(follow);
+  return () => {
+    cancelAnimationFrame(frameId);
+    outline.cancel();
+  };
 }
 
 function optionValue(el: HTMLSelectElement, label: string) {

@@ -350,7 +350,8 @@
   .acting #diagnostics,
   .acting #feed,
   .acting textarea,
-  .acting #controls,
+  .acting #controls > :not(#composer-end),
+  .acting #composer-end > :not(#stop),
   .acting #context-info {
     display: none;
   }

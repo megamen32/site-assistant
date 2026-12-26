@@ -109,6 +109,18 @@ export function bind(
     pending = data;
     return 'Approved image attached to the next message.';
   };
+  let retried = false;
+  const act = async (steps: Step[]) => {
+    const missing = steps.some(({ id }) => {
+      const t = current.targets.get(id);
+      return t ? !t.el.isConnected : !current.groups.some((g) => g.id === id);
+    });
+    if (missing && !retried && current.address === location.href) {
+      retried = true;
+      return 'No action executed. Target unavailable. Choose again using the refreshed controls.';
+    }
+    return execute(steps, current);
+  };
   const tools = () =>
     catalog(
       {
@@ -121,7 +133,7 @@ export function bind(
           recheck(t, current.address);
           return { ...t, label: t.node.name };
         },
-        ...(mode === 'explain' ? {} : { act: (steps: Step[]) => execute(steps, current) }),
+        ...(mode === 'explain' ? {} : { act }),
         ...(mode === 'do'
           ? {
               input: {

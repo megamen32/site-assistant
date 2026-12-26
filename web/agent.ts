@@ -215,7 +215,11 @@ export function conversation(
       const agent = new ToolLoopAgent({
         model,
         tools: available,
-        instructions,
+        instructions:
+          task.mode === 'show'
+            ? instructions +
+              ' Use action tools to guide each requested step. They highlight the target and wait for the user to act. Explain what to do in the user’s language.'
+            : instructions,
         temperature: 0,
         maxRetries: 0,
         stopWhen: [
