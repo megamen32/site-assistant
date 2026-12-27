@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fresh } from './continuity.mjs';
 
-export async function checkAim({ p, ask, finished, site }) {
+export async function checkAim({ p, ask, finished, site, calls }) {
   const button = p.locator('form button').first();
   const results = [];
   for (const scenario of ['move', 'overlay', 'revision', 'show', 'stop']) {
@@ -18,6 +18,9 @@ export async function checkAim({ p, ask, finished, site }) {
     await ask('Нажми кнопку', guided ? 'show' : 'do');
     await p.locator('#question').waitFor();
     if (guided) {
+      const offered = calls.at(-1).tools.map((t) => t.function.name);
+      assert.ok(offered.includes('browser_click'));
+      assert.ok(!offered.includes('browser_highlight'), 'Show must wait for the user');
       results.push(await button.evaluate((el) => getComputedStyle(el).outlineStyle));
       if (scenario === 'stop') await p.click('#stop');
       else await button.click();

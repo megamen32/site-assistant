@@ -121,18 +121,20 @@ export function bind(
     }
     return execute(steps, current);
   };
+  const target = (id: number) => {
+    check();
+    const t = current.targets.get(id);
+    if (!t) throw Error('Цель недоступна.');
+    recheck(t, current.address);
+    return { ...t, label: t.node.name };
+  };
   const tools = () =>
     catalog(
       {
         read,
         ...(images.length && !pending ? { attach: image } : {}),
-        target: (id: number) => {
-          check();
-          const t = current.targets.get(id);
-          if (!t) throw Error('Цель недоступна.');
-          recheck(t, current.address);
-          return { ...t, label: t.node.name };
-        },
+        // Direct highlights expire after three seconds. Guided actions wait for a human.
+        ...(mode === 'show' ? {} : { target }),
         ...(mode === 'explain' ? {} : { act }),
         ...(mode === 'do'
           ? {

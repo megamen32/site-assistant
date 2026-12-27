@@ -13,9 +13,8 @@ import {
 } from './actions';
 import { analytics, connect, storage, type Kind } from './api';
 import { chats } from './chats';
-import type { Line } from './feed';
 import { diagnostics } from './diagnostics';
-import { messages } from './feed';
+import { messages, type Line } from './feed';
 import {
   apply,
   connectPage,
@@ -485,7 +484,8 @@ async function install(script: HTMLScriptElement, project: string) {
       });
       if (result === 'failed') throw Error('Поля изменились. Проверьте результат.');
       if (result === 'unknown') {
-        say('Нажатие отправлено. Проверьте результат на сайте.');
+        const action = task.mode === 'show' ? 'Вы нажали кнопку' : 'Нажатие отправлено';
+        say(`${action}. Проверьте результат на сайте.`);
         stop('Требуется проверка', result);
       } else {
         say(

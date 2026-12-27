@@ -49,15 +49,19 @@ lens.addEventListener('pointermove', ({ clientX, clientY, pointerType }) => {
 });
 lens.addEventListener('pointerleave', () => lens.style.removeProperty('transform'));
 
-const trial = document.querySelector<HTMLIFrameElement>('#trial')!;
-const resize = new ResizeObserver(([entry]) => {
-  if (entry) trial.style.height = `${entry.target.getBoundingClientRect().height + 1}px`;
-});
-const fitTrial = () => {
-  resize.disconnect();
-  const body = trial.contentDocument?.body;
-  if (body) resize.observe(body);
-};
-trial.addEventListener('load', fitTrial);
-if (trial.contentDocument?.readyState === 'complete' && trial.contentDocument.URL !== 'about:blank')
-  fitTrial();
+for (const trial of document.querySelectorAll<HTMLIFrameElement>('#trial, #report-preview')) {
+  const resize = new ResizeObserver(([entry]) => {
+    if (entry) trial.style.height = `${entry.target.getBoundingClientRect().height + 1}px`;
+  });
+  const fitTrial = () => {
+    resize.disconnect();
+    const body = trial.contentDocument?.body;
+    if (body) resize.observe(body);
+  };
+  trial.addEventListener('load', fitTrial);
+  if (
+    trial.contentDocument?.readyState === 'complete' &&
+    trial.contentDocument.URL !== 'about:blank'
+  )
+    fitTrial();
+}

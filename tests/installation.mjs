@@ -475,7 +475,7 @@ try {
   await checkFlags({ p, ask, finished, owner, site, report, posted });
   await checkMarkdown({ p, ask, finished, site });
   await checkMobileAction({ p, ask, finished, site });
-  await (await import('./aim.mjs')).checkAim({ p, ask, finished, site });
+  await (await import('./aim.mjs')).checkAim({ p, ask, finished, site, calls });
   await checkCorrection({ p, ask, site, calls });
   await checkDisconnect({ p, ask, finished, site, calls });
   await checkHistory({ p, ask, finished, site, calls });

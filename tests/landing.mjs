@@ -17,6 +17,10 @@ export async function checkLanding(browser, base) {
     assert.equal(response.status(), 200, 'public landing page');
     await page.locator('h1').waitFor();
     assert.equal(await page.locator('header a[href="/admin"]').count(), 1);
+    const preview = page.frameLocator('#report-preview');
+    await preview.locator('#outcomes svg').waitFor();
+    assert.match(await preview.locator('#funnel').innerText(), /Сайт подтвердил/);
+    assert.equal(await preview.locator('form').count(), 0);
     await page.locator('#example [role=tab]').nth(1).click();
     assert.equal(await page.locator('#story').getAttribute('aria-labelledby'), 'tab-1');
     assert.equal(await page.locator('#example .scene').getAttribute('data-step'), '1');

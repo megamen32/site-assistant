@@ -11,6 +11,10 @@ try {
   const p = await browser.newPage({ reducedMotion: 'reduce' });
   p.setDefaultTimeout(9000);
   const errors = [];
+  const adminRequests = [];
+  p.on('request', (r) => {
+    if (r.url().startsWith(base + '/admin/')) adminRequests.push(r.url());
+  });
   p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(base + '/landing2');
   await p.locator('#example .scene.live').waitFor();
@@ -20,11 +24,20 @@ try {
     await p.locator('#tab-1').click();
     await p.locator('#example [data-move=next]').click();
     assert.equal(await p.locator('.scene').getAttribute('data-step'), '2');
+    const report = p.frameLocator('#report-preview');
+    await report.locator('#outcomes svg').waitFor();
+    assert.ok(
+      await report
+        .locator('body')
+        .evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      `report overflow at ${width}`,
+    );
     assert.ok(
       await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `overflow at ${width}`,
     );
   }
+  assert.deepEqual(adminRequests, []);
   await p.locator('header a[href="/admin"]').click();
   await p.locator('#login:visible').waitFor();
   await p.locator('#login a.brand').click();

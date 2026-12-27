@@ -67,6 +67,10 @@ pub fn routes() -> Router<super::App> {
             get(|| async { Html(include_str!("../web/landing.html")) }),
         )
         .route(
+            "/landing/report",
+            get(|| async { Html(include_str!("../web/admin.html")) }),
+        )
+        .route(
             "/landing/demo",
             get(|| async { Html(include_str!("../web/trial.html")) }),
         )

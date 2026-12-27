@@ -62,8 +62,8 @@
         align-items: center;
         gap: 10px;
         font: 500 13px/1 var(--sans);
-        letter-spacing: 0.18em;
-        text-transform: uppercase;
+        letter-spacing: -0.04em;
+        font-size: 1.15rem;
         white-space: nowrap;
       }
       .brand svg {
@@ -270,14 +270,27 @@
   </head>
   <body data-sa-id="scenario-editor">
     <header class="top">
-      <span class="brand">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="#e2b45a" aria-hidden="true">
+      <a class="brand" href="/landing">
+        <svg viewBox="0 0 14 18" aria-hidden="true" style="width: 1em; height: 1.3em">
+          <ellipse
+            cx="7"
+            cy="9"
+            rx="6"
+            ry="8"
+            fill="none"
+            stroke="#f0c992"
+            transform="rotate(32 7 9)"
+          />
           <path
-            d="M8 0c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z"
+            d="M4.2 3.5v11"
+            stroke="#f0c992"
+            stroke-width="3"
+            stroke-linecap="round"
+            transform="rotate(32 7 9)"
           />
         </svg>
         Site Assistant
-      </span>
+      </a>
       <span class="links">
         <a href="/landing">О продукте</a>
         <a href="/admin">Кабинет</a>
