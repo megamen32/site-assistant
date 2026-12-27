@@ -227,6 +227,13 @@ try {
   await owner.selectOption('#models', 'second');
   await owner.check('[name=enabled]');
   await owner.check('[name=analytics]');
+  await owner.fill('[name=rybbit]', 'a123456789ab');
+  const traffic = [];
+  const p = await browser.newPage();
+  await p.route('https://rybbit.bezrabotnyi.com/api/track', (route) => {
+    traffic.push(route.request().postDataJSON());
+    return route.fulfill({ json: {}, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
   const save = async () => {
     await owner.click('#settings button');
     await owner.getByText('Сохранено', { exact: true }).waitFor();
@@ -258,7 +265,6 @@ try {
   assert.equal((await large(77)).status, 400, 'over 64 KiB must reach project validation');
   assert.equal((await large(100)).status, 413, 'above the project limit must be refused');
 
-  const p = await browser.newPage();
   p.setDefaultTimeout(6000);
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
@@ -314,6 +320,8 @@ try {
   await finished();
   assert.equal(await check.isChecked(), false, 'must not click through an overlay');
   assert.equal(await p.innerText('#status'), 'Остановлено');
+  await p.selectOption('#feedback', 'blocked');
+  await p.selectOption('#purpose', 'find');
   await p.locator('#overlay').evaluate((el) => el.remove());
   await ask('flag');
   await p.locator('#yes:visible').click();
@@ -354,6 +362,13 @@ try {
   assert.deepEqual(prompts.at(-1).completed, ['Далее']);
   await owner.click('#refresh');
   await owner.locator('#events table').waitFor();
+  assert.match(await owner.innerText('#intents'), /Не нашёл нужное/);
+  assert.match(await owner.innerText('#intents'), /Найти информацию/);
+  assert.match(await owner.innerText('#intents'), /Поля проверены/);
+  assert.match(await owner.innerText('#intents'), /Показать/);
+  assert.ok(traffic.some((e) => e.type === 'pageview' && e.site_id === 'a123456789ab'));
+  assert.ok(traffic.some((e) => e.event_name === 'assistant_verified'));
+  assert.doesNotMatch(JSON.stringify(traffic), /flag|shipping|test-private|Казань|task|password/);
   const rows = await owner.locator('#events tr').allInnerTexts();
   assert.ok(
     rows.some((s) => s.includes('Человек\tКлик\tstart\tshipping\t2')),

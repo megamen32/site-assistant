@@ -1,4 +1,12 @@
 import { focus } from './focus';
+import { connect, storage, track } from './api';
+
+void connect(new URL('/v1/demo/', location.origin))
+  .config()
+  .then(({ analytics, rybbit }) => {
+    track(rybbit, analytics && storage(`sa:${location.origin}:demo`).get(':consent') !== 'off');
+  })
+  .catch(() => {});
 
 const cases = [
   [

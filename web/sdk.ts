@@ -72,6 +72,7 @@ async function install(script: HTMLScriptElement, project: string) {
     config.analytics && script.dataset.analytics !== 'off',
     session,
     api.events,
+    config.rybbit,
   );
   root.innerHTML = template;
   const trace = diagnostics(root, script, dev);
@@ -346,7 +347,7 @@ async function install(script: HTMLScriptElement, project: string) {
     busy(true);
     part('#usage').textContent = '';
     if (!initial.done.length) say(initial.goal, 'user');
-    if (!initial.done.length) metrics.event('start', 'widget', run.task);
+    if (!initial.done.length) metrics.start(run.task, initial.mode);
     let task = initial;
     const edits: { target: Target; step: Step }[] = [];
     let clicked = false;

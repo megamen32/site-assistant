@@ -169,9 +169,22 @@
               <div id="screens" class="viz"></div>
             </div>
           </div>
-          <div class="panel off">
-            <span class="k">Сайт · веб-аналитика</span>
-            <span class="meta">OpenPanel не подключён</span>
+          <div class="panel">
+            <span class="k">Цели и препятствия · последние 100 задач</span>
+            <p class="meta">
+              Цель и отзыв выбирает посетитель. Проверка полей не подтверждает отправку заявки или
+              оплату.
+            </p>
+            <div id="intents" style="overflow: auto"></div>
+            <a
+              id="rybbit-link"
+              href="https://rybbit.bezrabotnyi.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              hidden
+            >
+              Веб-аналитика в Rybbit ↗
+            </a>
           </div>
         </section>
         <section id="tasks">
@@ -263,6 +276,10 @@
               До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в
               резерве.
             </small>
+            <label>
+              Rybbit · ID сайта (необязательно)
+              <input name="rybbit" pattern="[0-9a-fA-F]{12}" />
+            </label>
             <div class="checks">
               <label>
                 <input type="checkbox" name="enabled" />

@@ -280,6 +280,8 @@ pub async fn collect(db: &PgPool, project: &str, batch: &[Event]) -> Api<()> {
                 "click"
                     | "change"
                     | "start"
+                    | "feedback"
+                    | "purpose"
                     | "verified"
                     | "stop"
                     | "paused"
@@ -299,6 +301,15 @@ pub async fn collect(db: &PgPool, project: &str, batch: &[Event]) -> Api<()> {
 }
 
 pub async fn report(db: &PgPool, id: &str) -> Api<Value> {
+    let intents = sqlx::query("SELECT (array_agg(screen ORDER BY seq) FILTER(WHERE kind='start'))[1],
+        (array_agg(target ORDER BY seq) FILTER(WHERE kind='start'))[1],
+        (array_agg(target ORDER BY seq DESC) FILTER(WHERE kind='purpose'))[1],
+        (array_agg(target ORDER BY seq DESC) FILTER(WHERE kind='feedback'))[1],
+        (array_agg(kind ORDER BY seq DESC) FILTER(WHERE kind IN ('verified','failed','answer','unknown','stop','paused')))[1],max(at)
+        FROM events WHERE project=$1 AND at>=$2 AND author='widget' AND task!='none'
+        GROUP BY visit,task HAVING bool_or(kind='start') ORDER BY max(seq) DESC LIMIT 100")
+        .bind(id).bind(epoch()-RETENTION).fetch_all(db).await.map_err(|_| INTERNAL)?
+        .into_iter().map(|r|json!({"screen":r.get::<String,_>(0),"mode":r.get::<String,_>(1),"purpose":r.get::<Option<String>,_>(2),"feedback":r.get::<Option<String>,_>(3),"result":r.get::<Option<String>,_>(4),"at":r.get::<i64,_>(5)})).collect::<Vec<_>>();
     let events=sqlx::query("SELECT author,kind,screen,target,count(*),count(distinct visit) FROM events WHERE project=$1 AND at>=$2 GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 500")
         .bind(id).bind(epoch()-RETENTION).fetch_all(db).await.map_err(|_| INTERNAL)?
         .into_iter().map(|r|json!({"author":r.get::<String,_>(0),"kind":r.get::<String,_>(1),"screen":r.get::<String,_>(2),
@@ -311,13 +322,13 @@ pub async fn report(db: &PgPool, id: &str) -> Api<Value> {
         .bind(id).fetch_all(db).await.map_err(|_| INTERNAL)?
         .into_iter().map(|r|json!({"model":r.get::<String,_>(0),"day":r.get::<String,_>(1),"budget_used":r.get::<i64,_>(2),
             "input":r.get::<i64,_>(3),"output":r.get::<i64,_>(4),"micro_usd":r.get::<i64,_>(5),"tasks":r.get::<i64,_>(6),"pending":r.get::<i64,_>(7)})).collect::<Vec<_>>();
-    Ok(json!({"events":events,"usage":usage,"trace":recent_calls(db,id).await?}))
+    Ok(json!({"intents":intents,"events":events,"usage":usage,"trace":recent_calls(db,id).await?}))
 }
 
 async fn recent_calls(db: &PgPool, project: &str) -> Api<Vec<Value>> {
     sqlx::query("SELECT d.details,c.task,c.model,c.at,c.input,c.output,c.cost,
         (SELECT kind FROM events e WHERE e.project=c.project AND e.task=c.task
-          AND e.author='widget' AND e.kind!='start' ORDER BY e.seq DESC LIMIT 1),
+          AND e.author='widget' AND e.kind NOT IN ('start','purpose','feedback') ORDER BY e.seq DESC LIMIT 1),
         (SELECT count(*) FROM events e WHERE e.project=c.project AND e.task=c.task AND e.author='agent')
         FROM call_details d JOIN calls c ON c.project=d.project AND c.op=d.op
         WHERE d.project=$1 AND d.at>=$2 ORDER BY d.at DESC,d.seq DESC LIMIT 100")

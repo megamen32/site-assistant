@@ -1,5 +1,6 @@
 // Кабинет. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
 import { transcripts } from './trace';
+import { intentRows, type Intent } from './intents';
 
 type Call = Readonly<{
   task?: string;
@@ -38,6 +39,7 @@ type Action = Readonly<{
 }>;
 type Project = Readonly<Record<string, unknown>> & Readonly<{ origin: string; monthly: number }>;
 type Report = Readonly<{
+  intents?: readonly Intent[];
   trace: readonly Call[];
   usage: readonly Usage[];
   events: readonly Action[];
@@ -188,6 +190,7 @@ function table(target: string, cols: readonly string[], rows: readonly (string |
 }
 
 function overview(report: Report, monthly: number) {
+  table(...intentRows(report.intents ?? []));
   const rows = grouped(report.trace);
   const count = (outcome: string) =>
     rows.filter(([, calls]) => calls[0]?.outcome === outcome).length;
@@ -413,6 +416,7 @@ function mount() {
     if (id !== project.value) return;
     report = data;
     overview(report, Number(projects[id]?.monthly ?? 1));
+    el('#rybbit-link').hidden = !projects[id]?.rybbit || !projects[id]?.analytics;
     tasks(report);
     renderEvents(report, el<HTMLSelectElement>('#author').value);
     renderUsage(report);
@@ -482,7 +486,14 @@ function mount() {
     const base = projects[project.value];
     if (!base) return;
     const id = crypto.randomUUID();
-    projects[id] = { ...base, origin: '', instructions: '', analytics: false, enabled: false };
+    projects[id] = {
+      ...base,
+      origin: '',
+      instructions: '',
+      rybbit: '',
+      analytics: false,
+      enabled: false,
+    };
     project.add(new Option('Новый сайт', id));
     project.value = id;
     await select();

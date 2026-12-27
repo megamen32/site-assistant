@@ -393,6 +393,25 @@
     <button id="yes">Подтвердить</button>
   </div>
   <footer>
+    <div id="survey" hidden>
+      <select id="purpose" aria-label="Что вы хотели сделать?">
+        <option value="">Ваша цель?</option>
+        <option value="find">Найти информацию</option>
+        <option value="compare">Сравнить варианты</option>
+        <option value="apply">Оформить заявку</option>
+        <option value="buy">Купить</option>
+        <option value="setup">Настроить</option>
+        <option value="other">Другое</option>
+      </select>
+      <select id="feedback" aria-label="Удалось решить задачу?">
+        <option value="">Получилось?</option>
+        <option value="solved">Да, задача решена</option>
+        <option value="blocked">Не нашёл нужное</option>
+        <option value="unclear">Непонятно, как продолжить</option>
+        <option value="error">Ошибка на сайте</option>
+        <option value="unresolved">Нет, другая причина</option>
+      </select>
+    </div>
     <form>
       <nav>
         <span id="status" role="status">Готов помочь</span>

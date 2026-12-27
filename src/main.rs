@@ -61,6 +61,8 @@ struct Project {
     instructions: String,
     enabled: bool,
     analytics: bool,
+    #[serde(default)]
+    rybbit: String,
     monthly: i64,
     per_task: i64,
     steps: usize,
@@ -141,6 +143,8 @@ async fn save(
     a.owner(&h).await?;
     let url = reqwest::Url::parse(&p.origin).map_err(|_| INVALID)?;
     if !slug(&id)
+        || (!p.rybbit.is_empty()
+            && (p.rybbit.len() != 12 || !p.rybbit.bytes().all(|b| b.is_ascii_hexdigit())))
         || url.origin().ascii_serialization() != p.origin
         || !(url.scheme() == "https"
             || url.scheme() == "http" && matches!(url.host_str(), Some("localhost" | "127.0.0.1")))
@@ -175,7 +179,7 @@ async fn config(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> J
         .iter()
         .find(|m| m.model == p.model && m.agent_output.is_some());
     Ok(Json(
-        json!({"name":p.name,"analytics":p.analytics,"steps":p.steps,"confirm":p.confirm,"agent":agent.map(|m|&m.model),"inputTypes":agent.map(|m|&m.input_types),"context":agent.map(|m|m.context).unwrap_or(0),"requestBytes":p.request_kib*1024,"taskBudget":p.per_task,"agentOutput":agent.and_then(|m|m.agent_output),"voice":voice::enabled()}),
+        json!({"name":p.name,"analytics":p.analytics,"rybbit":p.rybbit,"steps":p.steps,"confirm":p.confirm,"agent":agent.map(|m|&m.model),"inputTypes":agent.map(|m|&m.input_types),"context":agent.map(|m|m.context).unwrap_or(0),"requestBytes":p.request_kib*1024,"taskBudget":p.per_task,"agentOutput":agent.and_then(|m|m.agent_output),"voice":voice::enabled()}),
     ))
 }
 async fn events(

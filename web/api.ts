@@ -19,6 +19,7 @@ function parseSettings(data: unknown): Settings {
   return {
     name,
     voice: data.voice === true,
+    rybbit: typeof data.rybbit === 'string' ? data.rybbit : '',
     analytics,
     steps,
     confirm,
@@ -81,6 +82,8 @@ export type Kind =
   | 'click'
   | 'change'
   | 'start'
+  | 'feedback'
+  | 'purpose'
   | 'verified'
   | 'stop'
   | 'paused'
@@ -141,16 +144,57 @@ function metricId(el?: Element) {
   return tag(el, `el_${(hash >>> 0).toString(36)}`);
 }
 
+export function track(site: string | undefined, consent: boolean, kind?: Kind) {
+  if (!consent || !site || 'rybbit' in window || document.querySelector('script[data-site-id]'))
+    return;
+  const body = {
+    site_id: site,
+    hostname: location.hostname,
+    pathname: location.pathname.replace(/\/[^/]*[0-9@%][^/]*/g, '/_'),
+    referrer: document.referrer ? new URL(document.referrer).origin : '',
+    language: navigator.language,
+    screenWidth: screen.width,
+    screenHeight: screen.height,
+    type: kind ? 'custom_event' : 'pageview',
+    event_name: kind ? `assistant_${kind}` : '',
+  };
+  void fetch('https://rybbit.bezrabotnyi.com/api/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    keepalive: true,
+  }).catch(() => {});
+}
 export function analytics(
   mount: HTMLElement,
   enabled: boolean,
   session: ReturnType<typeof storage>,
   send: ReturnType<typeof connect>['events'],
+  site?: string,
 ) {
   let timer: number | undefined;
   let consent = enabled && session.get(':consent') !== 'off';
   const queue: Metric[] = [];
   const visit = session.get(':visit') || crypto.randomUUID();
+  track(site, consent);
+  function survey(task?: string) {
+    const box = mount.shadowRoot?.querySelector<HTMLElement>('#survey');
+    if (!box) return;
+    box.hidden = !task || !consent;
+    for (const kind of ['purpose', 'feedback'] as const) {
+      const input = box.querySelector<HTMLSelectElement>('#' + kind);
+      if (!input) continue;
+      input.value = '';
+      input.onchange = () => {
+        if (task && input.value) {
+          event(kind, 'widget', task, undefined, undefined, input.value);
+          flush();
+        }
+      };
+    }
+  }
   function flush() {
     clearTimeout(timer);
     if (!queue.length || !consent) return;
@@ -163,8 +207,11 @@ export function analytics(
     task?: string,
     el?: Element,
     call?: CallSummary,
+    label?: string,
   ) {
     if (!consent) return;
+    if (author === 'widget' && kind !== 'purpose' && kind !== 'feedback')
+      survey(kind === 'start' || kind === 'paused' ? undefined : task);
     session.set(':visit', visit);
     const item = {
       call,
@@ -172,11 +219,13 @@ export function analytics(
       author,
       visit,
       id: crypto.randomUUID(),
-      target: metricId(el),
+      target: label ?? metricId(el),
       screen: tag(document.body, 'page'),
       task: task || 'none',
     };
     queue.push(item);
+    if (author === 'widget' && kind !== 'feedback' && kind !== 'purpose')
+      track(site, consent, kind);
     if (queue.length === 1) timer = window.setTimeout(flush, 300);
     if (queue.length >= 40) flush();
     mount.dispatchEvent(new CustomEvent('site-assistant:event', { detail: { ...item } }));
@@ -188,10 +237,15 @@ export function analytics(
   mount.addEventListener('site-assistant:consent', (e) => {
     consent = enabled && e instanceof CustomEvent && e.detail === true;
     session.set(':consent', consent ? 'on' : 'off');
-    if (!consent) queue.length = 0;
+    if (!consent) {
+      queue.length = 0;
+      survey();
+    }
   });
   return {
     event,
+    start: (task: string, mode: Task['mode']) =>
+      event('start', 'widget', task, undefined, undefined, mode),
     flush,
     get enabled() {
       return consent;

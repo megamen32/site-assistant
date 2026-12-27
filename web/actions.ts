@@ -26,6 +26,7 @@ export type Settings = Readonly<{
   agentOutput?: number;
   name: string;
   analytics: boolean;
+  rybbit?: string;
   steps: number;
   confirm: boolean;
 }>;
