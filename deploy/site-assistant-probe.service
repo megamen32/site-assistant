@@ -1,0 +1,11 @@
+[Unit]
+Description=Site Assistant and Rybbit public and write/read checks
+After=network-online.target k3s.service
+
+[Service]
+Type=oneshot
+StateDirectory=site-assistant-probe
+Environment=MONITOR_STATE_DIR=/var/lib/site-assistant-probe
+Environment=FAILURE_THRESHOLD=2 DOWN_ALERT_AFTER_SECONDS=240
+TimeoutStartSec=150
+ExecStart=/bin/bash -o pipefail -c '/bin/bash /usr/local/lib/site-assistant/probe.sh | /usr/local/lib/external-site-monitor/ingest.py --ingest'
