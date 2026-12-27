@@ -16,7 +16,7 @@ pub(super) async fn completion(
     headers: HeaderMap,
     raw: axum::body::Bytes,
 ) -> Js {
-    let project = app.project(&headers, &id)?;
+    let project = app.project(&headers, &id).await?;
     if raw.len() > project.request_kib * 1024 {
         return Err((
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -80,7 +80,7 @@ pub(super) async fn completion(
     let slot = app.slots.clone().try_acquire_owned().map_err(|_| LIMIT)?;
     let reserve = body.to_string().len() as i64 + i64::from(output);
     reserve_call(
-        &mut *app.db()?,
+        &app.db,
         &Bill {
             project: &id,
             task: &turn.task,
@@ -89,7 +89,8 @@ pub(super) async fn completion(
         },
         &project,
         reserve,
-    )?;
+    )
+    .await?;
     // Keep settling this individual call even if the visitor stops the browser loop.
     tokio::spawn(async move {
         let _slot = slot;
@@ -110,11 +111,11 @@ pub(super) async fn completion(
             response.status().as_u16(),
             400 | 401 | 403 | 404 | 413 | 422 | 429
         ) {
-            settle(&*app.db()?, &bill, 0, 0, false)?;
+            settle(&app.db, &bill, 0, 0, false).await?;
             if let Some(request) = &trace_request {
-                let _ = store::record_trace(
-                    &*app.db()?,
-                    &store::Trace {
+                let _ = pg_store::record_trace(
+                    &app.db,
+                    &pg_store::Trace {
                         project: &id,
                         task: &turn.task,
                         model: &project.model,
@@ -123,7 +124,7 @@ pub(super) async fn completion(
                         request,
                         response: &json!({"error":format!("поставщик отклонил: {}", response.status())}),
                     },
-                );
+                ).await;
             }
             return Err(if response.status() == StatusCode::TOO_MANY_REQUESTS {
                 LIMIT
@@ -157,11 +158,11 @@ pub(super) async fn completion(
             .is_some_and(|s| !s.trim().is_empty())
             || msg["tool_calls"].as_array().is_some_and(|a| !a.is_empty())
             || (after_tool && msg["role"] == "assistant" && choice["finish_reason"] == "stop");
-        settle(&*app.db()?, &bill, input, output, ok)?;
+        settle(&app.db, &bill, input, output, ok).await?;
         if let Some(request) = &trace_request {
-            let _ = store::record_trace(
-                &*app.db()?,
-                &store::Trace {
+            let _ = pg_store::record_trace(
+                &app.db,
+                &pg_store::Trace {
                     project: &id,
                     task: &turn.task,
                     model: &project.model,
@@ -170,12 +171,12 @@ pub(super) async fn completion(
                     request,
                     response: &json!({"message":msg.clone(),"finish_reason":choice["finish_reason"],"usage":usage}),
                 },
-            );
+            ).await;
         }
         if !ok {
             return Err(MODEL);
         }
-        let current = app.project(&headers, &id)?;
+        let current = app.project(&headers, &id).await?;
         if current.model != project.model || current.confirm != project.confirm {
             return Err(DENIED);
         }

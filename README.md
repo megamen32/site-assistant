@@ -10,9 +10,10 @@ Add a chat assistant to an existing website with one script tag. Visitors can as
 
 ## Try it locally
 
-From a checkout with Node.js 24, a current stable Rust toolchain, and Ollama serving `qwen3.5:4b`:
+From a checkout with a PostgreSQL database, Node.js 24, a current stable Rust toolchain, and Ollama serving `qwen3.5:4b`:
 
 ```sh
+export DATABASE_URL="postgresql://site_assistant:password@localhost/site_assistant"
 npm ci && cargo run --locked
 ```
 

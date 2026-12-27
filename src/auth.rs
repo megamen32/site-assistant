@@ -1,3 +1,4 @@
+use super::pg_store::epoch;
 use super::{Api, App, DENIED, INTERNAL, INVALID, Js, load};
 use axum::extract::Path;
 use axum::{
@@ -9,21 +10,14 @@ use ring::{
     digest, pbkdf2,
     rand::{SecureRandom, SystemRandom},
 };
-use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::json;
+use sqlx::{PgPool, Row};
 use std::{io, num::NonZeroU32};
 
 const ROUNDS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 const TTL: i64 = 30 * 86400;
 const WRONG: (StatusCode, &str) = (StatusCode::UNAUTHORIZED, "Неверный логин или пароль");
-
-pub fn init(db: &Connection) -> rusqlite::Result<()> {
-    db.execute_batch("CREATE TABLE IF NOT EXISTS owner_login(id INTEGER PRIMARY KEY CHECK(id=1),salt BLOB NOT NULL,hash BLOB NOT NULL);
-        CREATE TABLE IF NOT EXISTS owner_sessions(digest BLOB PRIMARY KEY,expires INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS viewers(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT NOT NULL,invite BLOB UNIQUE,expires INTEGER NOT NULL,username TEXT UNIQUE,salt BLOB,hash BLOB);
-        CREATE TABLE IF NOT EXISTS viewer_sessions(digest BLOB PRIMARY KEY,expires INTEGER NOT NULL,viewer INTEGER NOT NULL REFERENCES viewers(id) ON DELETE CASCADE);")
-}
 
 fn random<const N: usize>() -> io::Result<[u8; N]> {
     let mut bytes = [0; N];
@@ -33,7 +27,7 @@ fn random<const N: usize>() -> io::Result<[u8; N]> {
     Ok(bytes)
 }
 
-pub fn set_password(path: &str) -> io::Result<()> {
+pub async fn set_password(db: &PgPool) -> io::Result<()> {
     let mut input = String::new();
     io::stdin().read_line(&mut input)?;
     let password = input.trim_end_matches(['\r', '\n']);
@@ -41,17 +35,18 @@ pub fn set_password(path: &str) -> io::Result<()> {
         return Err(io::Error::other("Нужен непустой пароль до 1024 байт"));
     }
     let (salt, hash) = derive(password)?;
-    let mut db = Connection::open(path).map_err(io::Error::other)?;
-    init(&db).map_err(io::Error::other)?;
-    let tx = db.transaction().map_err(io::Error::other)?;
-    tx.execute(
-        "INSERT OR REPLACE INTO owner_login VALUES(1,?,?)",
-        params![salt, hash],
-    )
-    .map_err(io::Error::other)?;
-    tx.execute("DELETE FROM owner_sessions", [])
+    let mut tx = db.begin().await.map_err(io::Error::other)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(820556113)")
+        .execute(&mut *tx)
+        .await
         .map_err(io::Error::other)?;
-    tx.commit().map_err(io::Error::other)
+    sqlx::query("INSERT INTO owner_login VALUES(1,$1,$2) ON CONFLICT(id) DO UPDATE SET salt=EXCLUDED.salt,hash=EXCLUDED.hash")
+        .bind(salt.as_slice()).bind(hash.as_slice()).execute(&mut *tx).await.map_err(io::Error::other)?;
+    sqlx::query("DELETE FROM owner_sessions")
+        .execute(&mut *tx)
+        .await
+        .map_err(io::Error::other)?;
+    tx.commit().await.map_err(io::Error::other)
 }
 
 fn derive(password: &str) -> io::Result<([u8; 16], [u8; 32])> {
@@ -87,17 +82,17 @@ fn session(h: &HeaderMap) -> Option<digest::Digest> {
         .find_map(|c| c.trim().strip_prefix("sa_session=").map(digest))
 }
 
-pub fn check(a: &App, h: &HeaderMap) -> Api<()> {
+pub async fn check(a: &App, h: &HeaderMap) -> Api<()> {
     browser(h)?;
     let key = session(h).ok_or(DENIED)?;
-    let valid: bool = a
-        .db()?
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM owner_sessions WHERE digest=? AND expires>unixepoch())",
-            [key.as_ref()],
-            |r| r.get(0),
-        )
-        .map_err(|_| INTERNAL)?;
+    let valid: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM owner_sessions WHERE digest=$1 AND expires>$2)",
+    )
+    .bind(key.as_ref())
+    .bind(epoch())
+    .fetch_one(&a.db)
+    .await
+    .map_err(|_| INTERNAL)?;
     if valid { Ok(()) } else { Err(DENIED) }
 }
 
@@ -115,38 +110,38 @@ fn token() -> Api<String> {
         .concat())
 }
 
-pub fn scope(a: &App, h: &HeaderMap) -> Api<Option<String>> {
-    if a.owner(h).is_ok() {
-        return Ok(None);
+pub async fn scope(a: &App, h: &HeaderMap) -> Api<Option<String>> {
+    match a.owner(h).await {
+        Ok(()) => return Ok(None),
+        Err(e) if e == INTERNAL => return Err(e),
+        Err(_) => {}
     }
     browser(h)?;
     let key = session(h).ok_or(DENIED)?;
-    a.db()?.query_row("SELECT project FROM viewer_sessions s JOIN viewers v ON s.viewer=v.id WHERE s.digest=? AND s.expires>unixepoch()",[key.as_ref()],|r|r.get(0)).map(Some).map_err(|_|DENIED)
+    sqlx::query_scalar("SELECT project FROM viewer_sessions s JOIN viewers v ON s.viewer=v.id WHERE s.digest=$1 AND s.expires>$2")
+        .bind(key.as_ref()).bind(epoch()).fetch_optional(&a.db).await.map_err(|_|INTERNAL)?.map(Some).ok_or(DENIED)
 }
-
 pub async fn viewers(State(a): State<App>, h: HeaderMap, Path(project): Path<String>) -> Js {
-    a.owner(&h)?;
-    let db = a.db()?;
-    let mut stmt=db.prepare("SELECT id,username FROM viewers WHERE project=? AND (invite IS NULL OR expires>unixepoch()) ORDER BY id DESC").map_err(|_|INTERNAL)?;
-    let rows = stmt
-        .query_map([project], |r| {
-            Ok(json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,Option<String>>(1)?}))
-        })
-        .map_err(|_| INTERNAL)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| INTERNAL)?;
-    Ok(Json(json!(rows)))
+    a.owner(&h).await?;
+    let rows=sqlx::query("SELECT id,username FROM viewers WHERE project=$1 AND (invite IS NULL OR expires>$2) ORDER BY id DESC")
+        .bind(&project).bind(epoch()).fetch_all(&a.db).await.map_err(|_|INTERNAL)?;
+    Ok(Json(json!(
+        rows.into_iter()
+            .map(|r| json!({"id":r.get::<i64,_>(0),"name":r.get::<Option<String>,_>(1)}))
+            .collect::<Vec<_>>()
+    )))
 }
 pub async fn invite(State(a): State<App>, h: HeaderMap, Path(project): Path<String>) -> Js {
-    a.owner(&h)?;
-    let db = a.db()?;
-    load(&db, &project)?;
+    a.owner(&h).await?;
+    load(&a.db, &project).await?;
     let key = token()?;
-    db.execute(
-        "INSERT INTO viewers(project,invite,expires) VALUES(?,?,unixepoch()+86400)",
-        params![project, digest(&key).as_ref()],
-    )
-    .map_err(|_| INTERNAL)?;
+    sqlx::query("INSERT INTO viewers(project,invite,expires) VALUES($1,$2,$3)")
+        .bind(&project)
+        .bind(digest(&key).as_ref())
+        .bind(epoch() + 86400)
+        .execute(&a.db)
+        .await
+        .map_err(|_| INTERNAL)?;
     Ok(Json(json!({"invite":key})))
 }
 pub async fn revoke(
@@ -154,12 +149,12 @@ pub async fn revoke(
     h: HeaderMap,
     Path((project, id)): Path<(String, i64)>,
 ) -> Js {
-    a.owner(&h)?;
-    a.db()?
-        .execute(
-            "DELETE FROM viewers WHERE project=? AND id=?",
-            params![project, id],
-        )
+    a.owner(&h).await?;
+    sqlx::query("DELETE FROM viewers WHERE project=$1 AND id=$2")
+        .bind(project)
+        .bind(id)
+        .execute(&a.db)
+        .await
         .map_err(|_| INTERNAL)?;
     Ok(Json(json!({"revoked":true})))
 }
@@ -188,16 +183,19 @@ async fn viewer_login(
         .await
         .map_err(|_| INTERNAL)?
         .map_err(|_| INTERNAL)?;
-        a.db()?.query_row("UPDATE viewers SET username=?,salt=?,hash=?,invite=NULL WHERE invite=? AND expires>unixepoch() RETURNING id",params![name,salt,hash,digest(&invite).as_ref()],|r|r.get::<_,i64>(0)).map_err(|e|if e.sqlite_error_code()==Some(rusqlite::ErrorCode::ConstraintViolation){(StatusCode::CONFLICT,"Логин занят")}else{(StatusCode::BAD_REQUEST,"Ссылка недействительна или уже использована")})?
+        sqlx::query_scalar("UPDATE viewers SET username=$1,salt=$2,hash=$3,invite=NULL WHERE invite=$4 AND expires>$5 RETURNING id")
+            .bind(name).bind(salt.as_slice()).bind(hash.as_slice()).bind(digest(&invite).as_ref()).bind(epoch())
+            .fetch_optional(&a.db).await.map_err(|e|if e.as_database_error().is_some_and(|x|x.is_unique_violation()){
+                (StatusCode::CONFLICT,"Логин занят")
+            }else{INTERNAL})?.ok_or((StatusCode::BAD_REQUEST,"Ссылка недействительна или уже использована"))?
     } else {
-        let (id, salt, hash): (i64, Vec<u8>, Vec<u8>) = a
-            .db()?
-            .query_row(
-                "SELECT id,salt,hash FROM viewers WHERE username=?",
-                [name],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .map_err(|_| WRONG)?;
+        let (id, salt, hash): (i64, Vec<u8>, Vec<u8>) =
+            sqlx::query_as("SELECT id,salt,hash FROM viewers WHERE username=$1")
+                .bind(name)
+                .fetch_optional(&a.db)
+                .await
+                .map_err(|_| INTERNAL)?
+                .ok_or(WRONG)?;
         tokio::task::spawn_blocking(move || {
             let _slot = slot;
             pbkdf2::verify(
@@ -213,14 +211,20 @@ async fn viewer_login(
         .map_err(|_| WRONG)?;
         id
     };
-    let db = a.db()?;
-    db.execute("DELETE FROM viewer_sessions WHERE expires<=unixepoch()", [])
+    let mut tx = a.db.begin().await.map_err(|_| INTERNAL)?;
+    sqlx::query("DELETE FROM viewer_sessions WHERE expires<=$1")
+        .bind(epoch())
+        .execute(&mut *tx)
+        .await
         .map_err(|_| INTERNAL)?;
-    db.execute(
-        "INSERT INTO viewer_sessions VALUES(?,unixepoch()+?,?)",
-        params![digest(&key).as_ref(), TTL, id],
-    )
-    .map_err(|_| INTERNAL)?;
+    sqlx::query("INSERT INTO viewer_sessions VALUES($1,$2,$3)")
+        .bind(digest(&key).as_ref())
+        .bind(epoch() + TTL)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| INTERNAL)?;
+    tx.commit().await.map_err(|_| INTERNAL)?;
     Ok(cookie(a, &key, TTL))
 }
 
@@ -249,14 +253,12 @@ pub async fn login(State(a): State<App>, h: HeaderMap, Json(c): Json<Credentials
     if c.invite.is_some() || c.username != "admin" {
         return viewer_login(&a, c, slot).await;
     }
-    let account: Option<([u8; 16], Vec<u8>)> = a
-        .db()?
-        .query_row("SELECT salt,hash FROM owner_login WHERE id=1", [], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
-        .optional()
-        .map_err(|_| INTERNAL)?;
-    let salt = account.as_ref().map(|(salt, _)| *salt);
+    let account: Option<(Vec<u8>, Vec<u8>)> =
+        sqlx::query_as("SELECT salt,hash FROM owner_login WHERE id=1")
+            .fetch_optional(&a.db)
+            .await
+            .map_err(|_| INTERNAL)?;
+    let salt = account.as_ref().map(|(salt, _)| salt.clone());
     let legacy = a.admin.clone();
     let verified = tokio::task::spawn_blocking(move || {
         let _slot = slot;
@@ -280,31 +282,40 @@ pub async fn login(State(a): State<App>, h: HeaderMap, Json(c): Json<Credentials
         return Err(WRONG);
     }
     let key = token()?;
-    let db = a.db()?;
-    db.execute("DELETE FROM owner_sessions WHERE expires<=unixepoch()", [])
+    let mut tx = a.db.begin().await.map_err(|_| INTERNAL)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(820556113)")
+        .execute(&mut *tx)
+        .await
         .map_err(|_| INTERNAL)?;
-    if db
-        .execute(
-            "INSERT INTO owner_sessions SELECT ?,unixepoch()+? WHERE (SELECT salt FROM owner_login WHERE id=1) IS ?",
-            params![digest(&key).as_ref(), TTL, salt],
-        )
-        .map_err(|_| INTERNAL)?
-        != 1
-    {
+    sqlx::query("DELETE FROM owner_sessions WHERE expires<=$1")
+        .bind(epoch())
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| INTERNAL)?;
+    let n=sqlx::query("INSERT INTO owner_sessions SELECT $1,$2 WHERE (SELECT salt FROM owner_login WHERE id=1) IS NOT DISTINCT FROM $3")
+        .bind(digest(&key).as_ref()).bind(epoch()+TTL).bind(salt).execute(&mut *tx).await.map_err(|_|INTERNAL)?.rows_affected();
+    if n != 1 {
         return Err(WRONG);
     }
+    tx.commit().await.map_err(|_| INTERNAL)?;
     Ok(cookie(&a, &key, TTL))
 }
 
 pub async fn logout(State(a): State<App>, h: HeaderMap) -> Api<Cookie> {
     browser(&h)?;
     if let Some(key) = session(&h) {
-        a.db()?
-            .execute("DELETE FROM viewer_sessions WHERE digest=?", [key.as_ref()])
+        let mut tx = a.db.begin().await.map_err(|_| INTERNAL)?;
+        sqlx::query("DELETE FROM viewer_sessions WHERE digest=$1")
+            .bind(key.as_ref())
+            .execute(&mut *tx)
+            .await
             .map_err(|_| INTERNAL)?;
-        a.db()?
-            .execute("DELETE FROM owner_sessions WHERE digest=?", [key.as_ref()])
+        sqlx::query("DELETE FROM owner_sessions WHERE digest=$1")
+            .bind(key.as_ref())
+            .execute(&mut *tx)
+            .await
             .map_err(|_| INTERNAL)?;
+        tx.commit().await.map_err(|_| INTERNAL)?;
     }
     Ok(cookie(&a, "", 0))
 }
