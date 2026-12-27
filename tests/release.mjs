@@ -16,9 +16,13 @@ try {
     if (r.url().startsWith(base + '/admin/')) adminRequests.push(r.url());
   });
   p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(base + '/');
+  await p.locator('#lens').waitFor();
+  await p.goto(base + '/landing#practice');
+  assert.equal(p.url(), base + '/#practice');
   await p.goto(base + '/landing2');
   await p.locator('#example .scene.live').waitFor();
-  assert.ok(p.url().includes('/landing#example'));
+  assert.ok(p.url().includes('/#example'));
   for (const width of [320, 390, 820, 1440]) {
     await p.setViewportSize({ width, height: 860 });
     await p.locator('#tab-1').click();

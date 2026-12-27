@@ -9,7 +9,7 @@ try {
   const p = await browser.newPage({ viewport: { width: 1360, height: 880 } });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
-  await p.goto(url);
+  await p.goto(new URL('/demo', url).href);
   await p.locator('#criterion').click();
   await p.locator('#criterion').click();
   await p.locator('#launcher').waitFor();

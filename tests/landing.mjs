@@ -13,7 +13,7 @@ export async function checkLanding(browser, base) {
     if (!res.ok() && res.status() !== 304) errors.push(`${res.status()} ${res.url()}`);
   });
   try {
-    const response = await page.goto(`${base}/landing`);
+    const response = await page.goto(`${base}/`);
     assert.equal(response.status(), 200, 'public landing page');
     await page.locator('h1').waitFor();
     assert.equal(await page.locator('header a[href="/admin"]').count(), 1);
@@ -96,7 +96,7 @@ export async function checkLanding(browser, base) {
       .getByRole('link', { name: /Попробовать помощника/i })
       .last()
       .click();
-    await page.waitForURL(`${base}/`);
+    await page.waitForURL(`${base}/demo`);
     await page.locator('#sample').waitFor();
   } finally {
     await page.close();

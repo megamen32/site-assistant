@@ -12,7 +12,7 @@ post() {
   request -H "Origin: $origin" -H 'Content-Type: application/json' -d "$2" "$1"
 }
 assistant() {
-  for path in / /landing /admin /v1.js /dev.js; do
+  for path in / /demo /admin /v1.js /dev.js; do
     request "https://$site$path" || return 1
   done
   local addr rows

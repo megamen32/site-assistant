@@ -48,10 +48,18 @@ const message = (m: Message) => {
 };
 
 export function transcripts(container: HTMLElement, headers: HeadersInit) {
+  const read = async (path: string) => {
+    const response = await fetch(`/admin/transcripts/${path}`, { headers, cache: 'no-store' });
+    if (!response.ok)
+      throw Error(
+        response.status === 403
+          ? 'Нет доступа к истории. Войдите заново.'
+          : 'Не удалось загрузить историю.',
+      );
+    return response.json();
+  };
   const load = async (project: string, id: number, into: HTMLElement) => {
-    const full = await (
-      await fetch(`/admin/transcripts/${project}/${id}`, { headers, cache: 'no-store' })
-    ).json();
+    const full = await read(`${project}/${id}`);
     const { messages } = full.request;
     into.replaceChildren(
       ...messages.flatMap(message),
@@ -60,9 +68,8 @@ export function transcripts(container: HTMLElement, headers: HeadersInit) {
   };
   return {
     show: async (project: string) => {
-      const rows: Row[] = await (
-        await fetch(`/admin/transcripts/${project}`, { headers, cache: 'no-store' })
-      ).json();
+      const rows: Row[] = await read(project);
+      if (document.querySelector<HTMLSelectElement>('#project')?.value !== project) return;
       container.replaceChildren(
         ...rows.map((row) => {
           const details = document.createElement('details');

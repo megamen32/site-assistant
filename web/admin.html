@@ -11,7 +11,7 @@
   </head>
   <body>
     <form id="login" method="post" hidden>
-      <a href="/landing" class="brand">
+      <a href="/" class="brand">
         <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
           <ellipse
             cx="7"
@@ -55,12 +55,12 @@
       </label>
       <button class="btn primary">Войти</button>
       <small class="note">Вход сохранится на этом устройстве на 30 дней.</small>
-      <a href="/">Попробовать демо без входа →</a>
+      <a href="/demo">Попробовать демо без входа →</a>
     </form>
     <p id="notice" role="status"></p>
     <main hidden>
       <aside class="side">
-        <a class="brand" href="/landing">
+        <a class="brand" href="/">
           <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
             <ellipse
               cx="7"
@@ -86,7 +86,7 @@
           <select aria-label="Проект" id="project"></select>
         </label>
         <div class="side-actions">
-          <button id="new" class="btn sm">Новый проект</button>
+          <button id="new" class="btn sm">Подключить сайт</button>
           <button id="refresh" class="btn sm">Обновить</button>
         </div>
         <nav aria-label="Разделы">
@@ -99,9 +99,9 @@
           <a href="#access">Доступ</a>
         </nav>
         <div class="side-foot">
-          <a href="/">Демонстрация</a>
-          <a href="/landing">О продукте</a>
-          <a href="/landing#example">Разбор корзины</a>
+          <a href="/demo">Демонстрация</a>
+          <a href="/">О продукте</a>
+          <a href="/#example">Разбор корзины</a>
           <button id="logout" class="btn sm">Выйти</button>
         </div>
       </aside>
@@ -240,8 +240,8 @@
           <form id="settings">
             <div class="fields">
               <label>
-                Адрес сайта без пути
-                <input name="origin" type="url" required />
+                Домен сайта
+                <input name="origin" inputmode="url" placeholder="example.com" required />
               </label>
               <label>
                 Имя помощника
@@ -299,7 +299,13 @@
               </label>
             </div>
             <button class="btn primary">Сохранить настройки</button>
+            <h3>Код подключения</h3>
+            <p>
+              Вставьте один раз перед &lt;/body&gt; на страницах сайта. Для www и других поддоменов
+              укажите точный адрес.
+            </p>
             <code id="snippet"></code>
+            <button class="btn" type="button" id="copy-code" hidden>Скопировать код</button>
           </form>
         </section>
       </div>

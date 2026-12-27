@@ -219,9 +219,19 @@ try {
   await owner.fill('#username', 'admin');
   await owner.fill('#password', password);
   await owner.click('#login button');
+  const unsaved = [];
+  owner.on('request', (r) => unsaved.push(r.url()));
   await owner.click('#new');
   const id = await owner.inputValue('#project');
-  await owner.fill('[name=origin]', site.origin);
+  assert.match(await owner.innerText('#snippet'), /Сохраните/);
+  assert.ok(await owner.isHidden('#copy-code'));
+  assert.ok(!unsaved.some((url) => url.includes(id)), 'draft must not fetch project data');
+  assert.equal(await owner.textContent('#notice'), '');
+  assert.ok(await owner.isChecked('[name=enabled]'));
+  await owner.fill('[name=origin]', 'Example.COM/');
+  await owner.locator('[name=origin]').blur();
+  assert.equal(await owner.inputValue('[name=origin]'), 'https://example.com');
+  await owner.fill('[name=origin]', site.origin + '/');
   assert.equal(await owner.inputValue('[name=request_kib]'), '1024');
   await owner.fill('[name=request_kib]', '96');
   await owner.selectOption('#models', 'second');
@@ -235,12 +245,25 @@ try {
     return route.fulfill({ json: {}, headers: { 'Access-Control-Allow-Origin': '*' } });
   });
   const save = async () => {
-    await owner.click('#settings button');
+    await owner.click('#settings button.primary');
     await owner.getByText('Сохранено', { exact: true }).waitFor();
   };
   await save();
   snippet = await owner.innerText('#snippet');
   assert.ok(snippet.includes(`data-project="${id}"`));
+  await owner.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await owner.bringToFront();
+  await owner.click('#copy-code');
+  assert.equal(await owner.evaluate(() => navigator.clipboard.readText()), snippet);
+  assert.ok(
+    await owner.locator('#outcomes').evaluate((box) => {
+      const center = (s) => {
+        const r = box.querySelector(s).getBoundingClientRect();
+        return r.y + r.height / 2;
+      };
+      return Math.abs(center('svg') - center('.center')) < 1;
+    }),
+  );
   const wrong = await fetch(`${base}/v1/${id}/config`, {
     method: 'POST',
     headers: { Origin: base },

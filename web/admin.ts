@@ -1,5 +1,6 @@
 // Кабинет. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
 import { transcripts } from './trace';
+import { installation, type Project } from './installation';
 import { intentRows, type Intent } from './intents';
 
 type Call = Readonly<{
@@ -37,7 +38,6 @@ type Action = Readonly<{
   count: number;
   visits: number;
 }>;
-type Project = Readonly<Record<string, unknown>> & Readonly<{ origin: string; monthly: number }>;
 type Report = Readonly<{
   intents?: readonly Intent[];
   trace: readonly Call[];
@@ -137,8 +137,10 @@ export const ring = (parts: readonly (readonly [number, string])[], min = 0) => 
     total = parts.reduce((n, [v]) => n + v, 0) || 1;
   let at = 0;
   const arcs = parts.map(([v, color]) => {
+    if (!v) return '';
     const len = v === 0 ? 0 : Math.max(min, (v / total) * c);
-    const arc = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${color}" stroke-width="9" stroke-dasharray="${len - 1} ${c - len + 1}" stroke-dashoffset="${-at}" transform="rotate(-90 60 60)"/>`;
+    const gap = len === c ? 0 : Math.min(1, len / 2);
+    const arc = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${color}" stroke-width="9" stroke-dasharray="${len - gap} ${c - len + gap}" stroke-dashoffset="${-at}" transform="rotate(-90 60 60)"/>`;
     at += len;
     return arc;
   });
@@ -206,7 +208,7 @@ function overview(report: Report, monthly: number) {
       [count('failed'), color('failed')],
       [unknown, color('none')],
     ]) +
-    `<div class="center"><b>${rows.length}</b><small>задач</small></div>` +
+    `<div class="center"><b>${rows.length}</b><small>${plural(rows.length, 'задача', 'задачи', 'задач')}</small></div>` +
     legend([
       ['Проверено', count('verified'), color('verified')],
       ['Ошибка', count('failed'), color('failed')],
@@ -229,7 +231,7 @@ function overview(report: Report, monthly: number) {
   el('#funnel').innerHTML = stages
     .map(
       ([name, n], i) =>
-        `<div class="stage"><span>${name}</span><i style="width:${Math.max(4, (n / top) * 100)}%;opacity:${1 - i * 0.18}"></i><b>${n}</b></div>`,
+        `<div class="stage"><span>${name}</span><i style="width:${(n / top) * 100}%;opacity:${1 - i * 0.18}"></i><b>${n}</b></div>`,
     )
     .join('');
   const days = daily(report.usage),
@@ -341,6 +343,7 @@ function mount() {
     project = el<HTMLSelectElement>('#project'),
     notice = el('#notice');
   const login = el<HTMLFormElement>('#login');
+  const setup = installation(form, notice);
   const headers = { 'X-Site-Assistant': 'admin', 'Content-Type': 'application/json' };
   let projects: Record<string, Project> = {};
   let report: Report | null = null;
@@ -412,7 +415,8 @@ function mount() {
   });
   const refresh = async () => {
     const id = project.value;
-    const data = (await api('/' + id)) as Report;
+    const saved = !!projects[id]?.origin;
+    const data = saved ? ((await api('/' + id)) as Report) : { trace: [], events: [], usage: [] };
     if (id !== project.value) return;
     report = data;
     overview(report, Number(projects[id]?.monthly ?? 1));
@@ -420,24 +424,21 @@ function mount() {
     tasks(report);
     renderEvents(report, el<HTMLSelectElement>('#author').value);
     renderUsage(report);
-    if (!readonly) await transcripts(el('#trace-list'), headers).show(id);
-    if (!readonly) await viewers(id);
+    if (!readonly && saved) {
+      await transcripts(el('#trace-list'), headers).show(id);
+      if (project.value === id) await viewers(id);
+    }
   };
   const select = async () => {
     const id = project.value;
     el('#invitation').hidden = true;
     el('#viewers').replaceChildren();
     link.value = '';
-    for (const [k, v] of Object.entries(projects[id] ?? {})) {
-      const input = form.elements.namedItem(k) as HTMLInputElement | null;
-      if (!input) continue;
-      if (input.type === 'checkbox') input.checked = Boolean(v);
-      else input.value = String(v);
-    }
-    text(
-      '#snippet',
-      `<script async src="${location.origin}/v1.js" data-project="${id}"><\/script>`,
-    );
+    el('#trace-list').replaceChildren();
+    const p = projects[id];
+    if (!p) return;
+    el<HTMLButtonElement>('#invite').disabled = !p.origin;
+    setup.show(id, p);
     await refresh();
   };
   const open = async () => {
@@ -492,25 +493,18 @@ function mount() {
       instructions: '',
       rybbit: '',
       analytics: false,
-      enabled: false,
+      enabled: true,
     };
     project.add(new Option('Новый сайт', id));
     project.value = id;
     await select();
-    text('#snippet', 'Сохраните проект, чтобы получить код.');
     location.hash = '#setup';
+    setup.focus();
   });
   form.onsubmit = run(async () => {
     const id = project.value;
-    const p = Object.fromEntries(
-      [...form.elements]
-        .map((e) => e as HTMLInputElement)
-        .filter((e) => e.name)
-        .map((e) => [
-          e.name,
-          e.type === 'checkbox' ? e.checked : e.type === 'number' ? e.valueAsNumber : e.value,
-        ]),
-    ) as Project;
+    const p = setup.read();
+    if (!p) return;
     await api('/' + id, p);
     projects[id] = p;
     if (project.selectedOptions[0]) project.selectedOptions[0].textContent = `${p.origin} · ${id}`;

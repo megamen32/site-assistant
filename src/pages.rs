@@ -56,6 +56,10 @@ pub fn routes() -> Router<super::App> {
         .route("/dev-markdown.js", get(|| dev("markdown.js", MARKDOWN)))
         .route(
             "/",
+            get(|| async { Html(include_str!("../web/landing.html")) }),
+        )
+        .route(
+            "/demo",
             get(|| async { Html(include_str!("../web/index.html")) }),
         )
         .route(
@@ -64,7 +68,12 @@ pub fn routes() -> Router<super::App> {
         )
         .route(
             "/landing",
-            get(|| async { Html(include_str!("../web/landing.html")) }),
+            get(|uri: axum::http::Uri| async move {
+                let target = uri
+                    .query()
+                    .map_or_else(|| "/".to_owned(), |q| format!("/?{q}"));
+                axum::response::Redirect::temporary(&target)
+            }),
         )
         .route(
             "/landing/report",
@@ -103,7 +112,7 @@ pub fn routes() -> Router<super::App> {
         )
         .route(
             "/landing2",
-            get(|| async { axum::response::Redirect::temporary("/landing#example") }),
+            get(|| async { axum::response::Redirect::temporary("/#example") }),
         )
         .route(
             "/landing2.css",
