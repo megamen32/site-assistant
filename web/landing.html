@@ -11,19 +11,23 @@
     />
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/landing.css" />
+    <link rel="stylesheet" href="/landing2.css" />
     <script defer src="/landing.js"></script>
+    <script defer src="/landing2.js"></script>
   </head>
   <body>
     <header>
       <a class="brand" href="#top">Site Assistant</a>
       <nav aria-label="Разделы">
         <a href="#difference">Сравнение</a>
-        <a href="#cases">Примеры</a>
+        <a href="#cases">Документы</a>
+        <a href="#example">Корзина</a>
       </nav>
       <a href="#practice" class="demo">
-        Открыть демо
+        Демо
         <span>↓</span>
       </a>
+      <a class="account" href="/admin">Кабинет</a>
     </header>
     <main id="top">
       <section class="hero">
@@ -119,8 +123,311 @@
           </div>
         </article>
       </section>
+      <section id="example" aria-labelledby="example-title">
+        <div class="label">03 &nbsp; / &nbsp; Разбор корзины · вымышленные визиты</div>
+        <h2 id="example-title">
+          Почему покупатель
+          <em>ушёл?</em>
+        </h2>
+        <div class="journey">
+          <div class="switch">
+            <p class="fine">Пример · посетители и маршрут вымышленные</p>
+            <div class="tabs" role="tablist" aria-label="Посетители">
+              <button
+                id="tab-0"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="story"
+              >
+                Первый посетитель
+              </button>
+              <button
+                id="tab-1"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="story"
+                tabindex="-1"
+              >
+                Второй посетитель
+              </button>
+              <button
+                id="tab-2"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="story"
+                tabindex="-1"
+              >
+                Ушёл молча
+              </button>
+            </div>
+          </div>
+          <svg
+            class="scene"
+            viewBox="0 0 640 640"
+            fill="none"
+            stroke-linecap="round"
+            data-step="0"
+            aria-hidden="true"
+          >
+            <path
+              class="draw route"
+              data-at="0"
+              pathLength="1"
+              stroke="#f3efe6"
+              stroke-opacity=".34"
+              stroke-width="1.25"
+              d="M56 96C176 96 176 336 304 336"
+            />
+            <path
+              class="way t1"
+              pathLength="1"
+              stroke="#f3efe6"
+              stroke-width="7"
+              stroke-dasharray=".004 .996"
+              d="M56 96C176 96 176 336 304 336"
+            />
+            <path
+              class="way t2"
+              pathLength="1"
+              stroke="#f3efe6"
+              stroke-width="7"
+              stroke-dasharray=".004 .996"
+              d="M56 96C176 96 176 336 304 336"
+            />
+            <path
+              class="way t3"
+              pathLength="1"
+              stroke="#f3efe6"
+              stroke-width="7"
+              stroke-dasharray=".004 .996"
+              d="M56 96C176 96 176 336 304 336"
+            />
+            <circle class="node" data-at="0" cx="116" cy="121" r="4" fill="#f3efe6" />
+            <circle class="node" data-at="0" cx="200" cy="258" r="4" fill="#f3efe6" />
+            <circle
+              class="ring"
+              data-at="0"
+              cx="304"
+              cy="336"
+              r="15"
+              fill="#070707"
+              stroke="#f3efe6"
+              stroke-width="1.25"
+            />
+            <text class="lab" data-at="0" x="132" y="108">Корзина</text>
+            <text class="lab" data-at="0" x="148" y="250" text-anchor="end">Оплата</text>
+            <text class="lab" data-at="0" x="326" y="298">Выход</text>
+            <g data-story="a">
+              <circle class="who" data-at="1" cx="304" cy="336" r="5" fill="#e2b45a" />
+              <path
+                class="draw thread"
+                data-at="1"
+                pathLength="1"
+                stroke="#e2b45a"
+                stroke-width="2"
+                d="M304 336C400 336 420 176 544 168"
+              />
+              <text class="ask" data-at="1" x="352" y="396">
+                <tspan x="352">«Где скачать счёт</tspan>
+                <tspan x="352" dy="38">для бухгалтерии?»</tspan>
+              </text>
+              <circle
+                class="goal"
+                data-at="2"
+                cx="544"
+                cy="168"
+                r="7"
+                fill="#070707"
+                stroke="#f3efe6"
+                stroke-width="1.25"
+              />
+              <text class="end" data-at="2" x="580" y="98" text-anchor="end">
+                Документ по заказу
+              </text>
+              <path
+                class="guide"
+                data-at="3"
+                pathLength="1"
+                stroke="#e2b45a"
+                stroke-width="9"
+                stroke-dasharray=".012 .988"
+                d="M304 336C400 336 420 176 544 168"
+              />
+              <circle
+                class="seal"
+                data-at="4"
+                cx="544"
+                cy="168"
+                r="22"
+                stroke="#7fd0a8"
+                stroke-width="1.25"
+              />
+              <circle class="done" data-at="4" cx="544" cy="168" r="7" fill="#7fd0a8" />
+              <path
+                class="tick"
+                data-at="4"
+                stroke="#070707"
+                stroke-width="2"
+                d="M540 168l3 3 6-6"
+              />
+              <text class="st" data-at="4" x="580" y="130" text-anchor="end">Подтвердил сайт</text>
+              <rect
+                class="fix"
+                data-at="5"
+                x="168"
+                y="226"
+                width="64"
+                height="64"
+                rx="16"
+                stroke="#f3efe6"
+                stroke-dasharray="4 7"
+              />
+              <text class="lab" data-at="5" x="14" y="330">Изменить</text>
+              <text class="end" data-at="5" x="14" y="364">
+                <tspan x="14">Ссылку на счёт —</tspan>
+                <tspan x="14" dy="30">заметнее</tspan>
+              </text>
+            </g>
+            <g data-story="b">
+              <circle class="who" data-at="1" cx="304" cy="336" r="5" fill="#e2b45a" />
+              <path
+                class="draw thread"
+                data-at="1"
+                pathLength="1"
+                stroke="#e2b45a"
+                stroke-width="2"
+                d="M304 336C400 336 420 496 544 504"
+              />
+              <text class="ask" data-at="1" x="352" y="140">
+                <tspan x="352">«Можно оплатить</tspan>
+                <tspan x="352" dy="38">от юрлица по счёту?»</tspan>
+              </text>
+              <circle
+                class="goal"
+                data-at="2"
+                cx="544"
+                cy="504"
+                r="7"
+                fill="#070707"
+                stroke="#f3efe6"
+                stroke-width="1.25"
+              />
+              <text class="end" data-at="2" x="580" y="582" text-anchor="end">Способ оплаты</text>
+              <path
+                class="guide"
+                data-at="3"
+                pathLength="1"
+                stroke="#e2b45a"
+                stroke-width="9"
+                stroke-dasharray=".012 .988"
+                d="M304 336C400 336 420 496 544 504"
+              />
+              <circle
+                class="seal"
+                data-at="4"
+                cx="544"
+                cy="504"
+                r="22"
+                stroke="#7fd0a8"
+                stroke-width="1.25"
+              />
+              <circle class="done" data-at="4" cx="544" cy="504" r="7" fill="#7fd0a8" />
+              <path
+                class="tick"
+                data-at="4"
+                stroke="#070707"
+                stroke-width="2"
+                d="M540 504l3 3 6-6"
+              />
+              <text class="st" data-at="4" x="580" y="550" text-anchor="end">Подтвердил сайт</text>
+              <rect
+                class="fix"
+                data-at="5"
+                x="168"
+                y="226"
+                width="64"
+                height="64"
+                rx="16"
+                stroke="#f3efe6"
+                stroke-dasharray="4 7"
+              />
+              <text class="lab" data-at="5" x="14" y="330">Изменить</text>
+              <text class="end" data-at="5" x="14" y="364">
+                <tspan x="14">Оплату для юрлиц —</tspan>
+                <tspan x="14" dy="30">на шаг оплаты</tspan>
+              </text>
+            </g>
+            <g data-story="c">
+              <circle class="who" data-at="1" cx="304" cy="336" r="5" fill="#716d65" />
+              <path
+                class="void"
+                data-at="1"
+                stroke="#716d65"
+                stroke-width="1.25"
+                stroke-dasharray="2 7"
+                d="M304 336H544"
+              />
+              <text class="end dim" data-at="1" x="352" y="396">Сообщения нет</text>
+              <circle
+                class="goal"
+                data-at="2"
+                cx="544"
+                cy="336"
+                r="7"
+                fill="#070707"
+                stroke="#716d65"
+                stroke-width="1.25"
+              />
+              <text class="end" data-at="2" x="580" y="266" text-anchor="end">Цель неизвестна</text>
+              <text class="st dim" data-at="4" x="580" y="234" text-anchor="end">
+                Исход неизвестен
+              </text>
+              <rect
+                class="fix"
+                data-at="5"
+                x="272"
+                y="304"
+                width="64"
+                height="64"
+                rx="16"
+                stroke="#f3efe6"
+                stroke-dasharray="4 7"
+              />
+              <text class="lab" data-at="5" x="150" y="408">Изменить</text>
+              <text class="end" data-at="5" x="150" y="442">Вопрос — заметнее</text>
+            </g>
+          </svg>
+          <div class="deck">
+            <ol class="steps" aria-label="Шаги разбора">
+              <li><button class="step" type="button" aria-current="step">Маршрут</button></li>
+              <li><button class="step" type="button">Запрос</button></li>
+              <li><button class="step" type="button">Смысл</button></li>
+              <li><button class="step" type="button">Помощь</button></li>
+              <li><button class="step" type="button">Результат</button></li>
+              <li><button class="step" type="button">Решение</button></li>
+            </ol>
+            <div
+              class="body"
+              id="story"
+              role="tabpanel"
+              tabindex="0"
+              aria-labelledby="tab-0"
+              aria-live="polite"
+              aria-atomic="true"
+            ></div>
+            <div class="foot">
+              <button class="btn play" type="button" aria-pressed="false">Смотреть сценарий</button>
+              <button class="btn" type="button" data-move="back" disabled>Назад</button>
+              <button class="btn" type="button" data-move="next">Дальше</button>
+            </div>
+          </div>
+        </div>
+      </section>
       <section id="practice">
-        <div class="label">03 &nbsp; / &nbsp; Помощник в действии</div>
+        <div class="label">04 &nbsp; / &nbsp; Помощник в действии</div>
         <h2>
           Одна просьба.
           <em>Три поля.</em>
@@ -134,7 +441,7 @@
       </section>
       <section class="spread" id="products">
         <div>
-          <div class="label">04 &nbsp; / &nbsp; Site Assistant</div>
+          <div class="label">05 &nbsp; / &nbsp; Site Assistant</div>
           <h2>
             Помочь сейчас.
             <br />
@@ -168,6 +475,7 @@
     </main>
     <footer>
       <a class="brand" href="#top">Site Assistant</a>
+      <a href="/admin">Войти в кабинет →</a>
       <a href="https://github.com/megamen32/site-assistant/blob/main/docs/intent-research.md">
         Исследование и источники ↗
       </a>

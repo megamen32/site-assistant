@@ -31,14 +31,15 @@ fn script(body: impl IntoResponse) -> impl IntoResponse {
     )
 }
 
-async fn dev(file: &'static str) -> impl IntoResponse {
+async fn dev(file: &'static str, bundled: &'static str) -> impl IntoResponse {
     let dir = std::env::var("DEV_DIR").unwrap_or_else(|_| "dev".to_owned());
-    tokio::task::spawn_blocking(move || std::fs::read(std::path::Path::new(&dir).join(file)))
+    match tokio::task::spawn_blocking(move || std::fs::read(std::path::Path::new(&dir).join(file)))
         .await
-        .ok()
-        .and_then(Result::ok)
-        .map(script)
-        .ok_or(StatusCode::NOT_FOUND)
+    {
+        Ok(Ok(body)) => script(body).into_response(),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => script(bundled).into_response(),
+        _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 pub fn routes() -> Router<super::App> {
@@ -50,9 +51,9 @@ pub fn routes() -> Router<super::App> {
         .route("/v1.js", get(|| async { script(SDK) }))
         .route("/agent.js", get(|| async { script(AGENT) }))
         .route("/markdown.js", get(|| async { script(MARKDOWN) }))
-        .route("/dev.js", get(|| dev("v1.js")))
-        .route("/dev-agent.js", get(|| dev("agent.js")))
-        .route("/dev-markdown.js", get(|| dev("markdown.js")))
+        .route("/dev.js", get(|| dev("v1.js", SDK)))
+        .route("/dev-agent.js", get(|| dev("agent.js", AGENT)))
+        .route("/dev-markdown.js", get(|| dev("markdown.js", MARKDOWN)))
         .route(
             "/",
             get(|| async { Html(include_str!("../web/index.html")) }),
@@ -98,7 +99,7 @@ pub fn routes() -> Router<super::App> {
         )
         .route(
             "/landing2",
-            get(|| async { Html(include_str!("../web/landing2.html")) }),
+            get(|| async { axum::response::Redirect::temporary("/landing#example") }),
         )
         .route(
             "/landing2.css",

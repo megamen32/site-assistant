@@ -38,7 +38,7 @@ const start = async () => {
     env: {
       LISTEN: '127.0.0.1:0',
       SITE_ORIGIN: origin,
-      DB_PATH: join(dir, 'db'),
+      DATABASE_URL: process.env.SITE_ASSISTANT_POSTGRES_TEST_URL,
       ADMIN_TOKEN: token,
       PROVIDERS: JSON.stringify([
         { model: 'fixture', url: `http://127.0.0.1:${provider.address().port}` },

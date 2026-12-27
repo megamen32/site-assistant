@@ -11,7 +11,7 @@
   </head>
   <body>
     <form id="login" method="post" hidden>
-      <div class="brand">
+      <a href="/landing" class="brand">
         <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
           <ellipse
             cx="7"
@@ -31,7 +31,7 @@
           />
         </svg>
         Site Assistant
-      </div>
+      </a>
       <p class="k" id="login-title">Вход в кабинет</p>
       <label>
         Логин
@@ -55,11 +55,12 @@
       </label>
       <button class="btn primary">Войти</button>
       <small class="note">Вход сохранится на этом устройстве на 30 дней.</small>
+      <a href="/">Попробовать демо без входа →</a>
     </form>
     <p id="notice" role="status"></p>
     <main hidden>
       <aside class="side">
-        <a class="brand" href="/">
+        <a class="brand" href="/landing">
           <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
             <ellipse
               cx="7"
@@ -99,7 +100,8 @@
         </nav>
         <div class="side-foot">
           <a href="/">Демонстрация</a>
-          <a href="/landing2">О продукте</a>
+          <a href="/landing">О продукте</a>
+          <a href="/landing#example">Разбор корзины</a>
           <button id="logout" class="btn sm">Выйти</button>
         </div>
       </aside>

@@ -131,10 +131,11 @@ const site = await listen((req, res) => {
 const token = crypto.randomUUID();
 const dev = await mkdtemp(join(tmpdir(), 'byok-'));
 const binary = process.env.BIN || 'target/debug/site-assistant';
-const database = join(dev, 'test.sqlite');
+const database = process.env.SITE_ASSISTANT_POSTGRES_TEST_URL;
+assert.ok(database, 'Run inside the disposable PostgreSQL test cluster');
 const password = crypto.randomUUID().slice(0, 12);
 execFileSync(binary, ['--set-password'], {
-  env: { ...process.env, DB_PATH: database },
+  env: { ...process.env, DATABASE_URL: database },
   input: password,
   timeout: 5000,
 });
@@ -143,7 +144,7 @@ const service = spawn(binary, [], {
     ...process.env,
     LISTEN: '127.0.0.1:0',
     SITE_ORIGIN: 'https://demo.invalid',
-    DB_PATH: database,
+    DATABASE_URL: database,
     ADMIN_TOKEN: token,
     DEV_DIR: dev,
     TEST_PROVIDER_KEY: token,
@@ -182,6 +183,16 @@ try {
     body: JSON.stringify({ ...projects.demo, origin: base }),
   });
   assert.ok(demo.ok);
+  for (const [devScript, bundled] of [
+    ['dev.js', 'v1.js'],
+    ['dev-agent.js', 'agent.js'],
+    ['dev-markdown.js', 'markdown.js'],
+  ]) {
+    const r = await fetch(`${base}/${devScript}`);
+    assert.equal(r.status, 200, devScript);
+    assert.equal(r.headers.get('access-control-allow-origin'), '*');
+    assert.ok((await r.text()) === (await (await fetch(`${base}/${bundled}`)).text()));
+  }
   await checkLanding(browser, base);
   const owner = await browser.newPage();
   owner.setDefaultTimeout(5000);

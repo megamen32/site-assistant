@@ -16,6 +16,12 @@ export async function checkLanding(browser, base) {
     const response = await page.goto(`${base}/landing`);
     assert.equal(response.status(), 200, 'public landing page');
     await page.locator('h1').waitFor();
+    assert.equal(await page.locator('header a[href="/admin"]').count(), 1);
+    await page.locator('#example [role=tab]').nth(1).click();
+    assert.equal(await page.locator('#story').getAttribute('aria-labelledby'), 'tab-1');
+    assert.equal(await page.locator('#example .scene').getAttribute('data-step'), '1');
+    await page.locator('#example [data-move=next]').click();
+    assert.equal(await page.locator('#example .scene').getAttribute('data-step'), '2');
     const moving = () =>
       page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running'));
     assert.ok(await moving(), 'the opening illustration animates');
@@ -34,7 +40,7 @@ export async function checkLanding(browser, base) {
     await trial.locator('#replay').click();
     assert.ok(await trial.locator('#pointer').isHidden());
     assert.ok(await trial.locator('#criterion').isChecked());
-    const examples = page.getByRole('button', { pressed: false });
+    const examples = page.locator('.choices').getByRole('button', { pressed: false });
     await examples.first().focus();
     await page.keyboard.press('Enter');
     const report = page.getByRole('status');

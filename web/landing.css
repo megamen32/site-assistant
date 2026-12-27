@@ -60,8 +60,18 @@ section {
   box-shadow: inset 4px 0 var(--gold);
   transform: rotate(32deg);
 }
+header .account {
+  color: var(--gold);
+  border: 1px solid var(--line);
+  padding: 0.65em 0.9em;
+  border-radius: 2em;
+}
+header .demo {
+  margin-left: auto;
+}
 nav {
-  gap: 3rem;
+  margin-left: auto;
+  gap: clamp(1rem, 3vw, 3rem);
   color: #c5c2bc;
 }
 a:hover,
@@ -330,6 +340,10 @@ small {
   }
 }
 @media (max-width: 860px) {
+  header {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
   nav {
     display: none;
   }

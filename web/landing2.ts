@@ -257,9 +257,6 @@ function mount(section: HTMLElement, still: boolean, motion: MediaQueryList) {
       steps[state.step]?.focus();
     }),
   );
-  // The hero link also works without scripts: it points at the visitor switcher.
-  for (const link of section.ownerDocument.querySelectorAll<HTMLElement>('[data-start]'))
-    link.addEventListener('click', () => update(still ? at(0, 1) : { ...at(0, 0), playing: true }));
   document.addEventListener('visibilitychange', () => document.hidden && stop());
   motion.addEventListener('change', stop);
   if ('IntersectionObserver' in window) {
@@ -279,24 +276,8 @@ function page() {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const still = motion.matches;
   root.classList.add('js');
-  const targets = [...document.querySelectorAll<HTMLElement>('[data-reveal]')];
-  if (still || !('IntersectionObserver' in window)) {
-    for (const el of targets) el.classList.add('in');
-  } else {
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries)
-          if (e.isIntersecting) {
-            e.target.classList.add('in');
-            io.unobserve(e.target);
-          }
-      },
-      { threshold: 0.15, rootMargin: '0px 0px -8% 0px' },
-    );
-    for (const el of targets) io.observe(el);
-  }
-  const hero = document.querySelector<HTMLElement>('.hero');
-  if (hero) mount(hero, still, motion);
+  const journey = document.querySelector<HTMLElement>('.journey');
+  if (journey) mount(journey, still, motion);
 }
 
 page();
