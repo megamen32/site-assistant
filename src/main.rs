@@ -9,6 +9,7 @@ mod pg_store;
 mod policy;
 #[cfg(test)]
 mod store;
+mod traffic;
 #[cfg(test)]
 mod umami_probe;
 mod voice;
@@ -146,6 +147,9 @@ async fn save(
 ) -> Js {
     a.owner(&h).await?;
     validate(&a, &id, &p)?;
+    if !p.rybbit.is_empty() && env::var_os("RYBBIT_ORG").is_some() {
+        traffic::check_settings(&json!(load(&a.db, &id).await?), &p)?;
+    }
     save_project(&a.db, &id, &p).await?;
     a.changes.send_replace(());
     Ok(Json(json!({"saved":true})))
@@ -448,6 +452,10 @@ async fn main() {
         )
         .route("/admin/projects", get(admin))
         .route("/admin/projects/{id}", post(save).get(stats))
+        .route(
+            "/admin/projects/{id}/traffic",
+            get(traffic::report).post(traffic::enable),
+        )
         .route(
             "/admin/transcripts/{project}",
             get(

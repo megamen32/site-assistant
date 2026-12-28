@@ -268,7 +268,8 @@ async fn execute(a: &App, actor: &Agent, name: &str, args: Value) -> Api<Value> 
         "project_create" | "project_update" => {
             let changes = args["settings"].as_object().ok_or(INVALID)?;
             fields = changes.keys().cloned().collect();
-            let p = patch(a, &id, current, changes)?;
+            let p = patch(a, &id, current.clone(), changes)?;
+            super::traffic::check_settings(&current, &p)?;
             let sql = if new {
                 "INSERT INTO projects(id,settings) VALUES($1,$2) RETURNING settings"
             } else {
