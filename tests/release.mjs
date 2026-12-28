@@ -109,7 +109,7 @@ try {
       await p.route(path, (route) =>
         route.fulfill({
           contentType: 'text/html; charset=utf-8',
-          body: `<!doctype html><meta name="viewport" content="width=device-width"><button style="position:fixed;right:90px;bottom:100px" onclick="window.count=(window.count||0)+1">Тест</button><article>${'Описание. '.repeat(400)}<p>Разовый визит — 7 620 ₽</p></article>${tag}`,
+          body: `<!doctype html><meta name="viewport" content="width=device-width"><button style="position:fixed;right:90px;bottom:100px" onclick="window.count=(window.count||0)+1">Тест</button><article>${'Описание. '.repeat(400)}<p style="opacity:0;margin-top:110vh">Разовый визит — 7 620 ₽</p></article>${tag}`,
         }),
       );
       await p.goto(path);

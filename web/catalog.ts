@@ -32,7 +32,13 @@ function pageText() {
       privateControl(el)
     )
       continue;
-    if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) lines.push(text);
+    // Below the fold, scroll-triggered entrances can leave rendered text transparent.
+    if (!el.checkVisibility({ visibilityProperty: true })) continue;
+    if (
+      el.checkVisibility({ opacityProperty: true }) ||
+      el.getBoundingClientRect().top >= innerHeight
+    )
+      lines.push(text);
   }
   return lines.join(' ').replace(/\s+/g, ' ');
 }

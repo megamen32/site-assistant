@@ -454,7 +454,7 @@ try {
   await p.evaluate(() =>
     document.body.insertAdjacentHTML(
       'beforeend',
-      `<article>${'Описание услуги. '.repeat(220)}<p>Разовый визит — <strong>7 620 ₽</strong></p></article>
+      `<article>${'Описание услуги. '.repeat(220)}<p style="opacity:0; margin-top:110vh">Разовый визит — <strong>7 620 ₽</strong></p></article>
     <aside data-sa-private><b>private-note</b></aside><p hidden>hidden-note</p>
     <div contenteditable>edited-note</div><textarea hidden>draft-note</textarea>`,
     ),
