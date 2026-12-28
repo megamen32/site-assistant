@@ -1,6 +1,17 @@
 // Real release assets and config, isolated page and synthetic model. Never submit a customer form.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { execFileSync } from 'node:child_process';
+
+if (process.argv.includes('--cabinet')) {
+  assert.ok(!process.env.SITE, 'Cabinet writes require disposable local servers; unset SITE');
+  for (const suite of ['installation', 'rybbit-api']) {
+    execFileSync('bash', ['tools/test-pg.sh', process.execPath, `tests/${suite}.mjs`], {
+      stdio: 'inherit',
+    });
+  }
+  process.exit(0);
+}
 
 const base = process.env.SITE || 'https://site-assistant.bezrabotnyi.com';
 const browser = await chromium.launch({
@@ -8,7 +19,15 @@ const browser = await chromium.launch({
   chromiumSandbox: true,
 });
 try {
-  const p = await browser.newPage({ reducedMotion: 'reduce' });
+  const p = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' });
+  // Explicit synthetic page handlers take precedence over this public network guard.
+  await p
+    .context()
+    .route('**/*', (route) =>
+      ['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())
+        ? route.continue()
+        : route.abort(),
+    );
   p.setDefaultTimeout(9000);
   const errors = [];
   const adminRequests = [];

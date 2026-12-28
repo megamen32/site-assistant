@@ -19,6 +19,7 @@ export async function checkTraffic(base, hits, sql) {
     await owner.click('#enable-traffic');
     await owner.locator('#binding').filter({ hasText: 'подключена' }).waitFor();
     const snippet = (await owner.innerText('#snippet')).replace(base, 'https://shop.invalid');
+    assert.equal(snippet.match(/<script\b/g)?.length, 1);
     const report = (page, hasText) => page.locator('#visits').filter({ hasText }).waitFor();
     await report(owner, 'Нет данных');
     const shop = await browser.newPage();
@@ -43,14 +44,30 @@ export async function checkTraffic(base, hits, sql) {
         waitUntil: 'networkidle',
       });
     await visit();
+    const consent = (detail) =>
+      shop.locator('site-assistant-widget').dispatchEvent('site-assistant:consent', { detail });
+    await consent(false);
+    await visit();
     assert.deepEqual(
       hits.map((h) => h.site_id),
       ['abcdef012346'],
     );
     await owner.click('#refresh');
-    await report(owner, 'Просмотры: 1');
+    await report(owner, 'Посетители: 1 · Просмотры: 1');
     await report(owner, 'source.invalid');
     await report(owner, '/help');
+    assert.equal(await owner.innerText('#k-tasks'), '0');
+    for (const width of [1440, 390]) {
+      await owner.setViewportSize({ width, height: 844 });
+      await owner.click('.side nav [href="#overview"]');
+      await owner.locator('#visits').scrollIntoViewIfNeeded();
+      assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth), width);
+      if (process.env.CABINET_SHOTS)
+        await owner.screenshot({
+          animations: 'disabled',
+          path: `${process.env.CABINET_SHOTS}/traffic-${width}.png`,
+        });
+    }
     const late = Promise.withResolvers();
     const traffic = `**/${id}/traffic?*`;
     await owner.route(
@@ -68,6 +85,7 @@ export async function checkTraffic(base, hits, sql) {
     await owner.selectOption('#project', 'demo');
     assert.doesNotMatch(await owner.innerText('#visits'), /help/);
     await report(owner, 'Нет данных');
+    assert.doesNotMatch(await owner.innerText('#visits'), /source\.invalid|\/help|Просмотры: 1/);
     await owner.selectOption('#project', id);
     await report(owner, '/help');
     const delivered = owner.waitForResponse(traffic);
@@ -91,12 +109,17 @@ export async function checkTraffic(base, hits, sql) {
       `INSERT INTO viewers(project,expires) VALUES ('${id}',9999999999); INSERT INTO viewer_sessions SELECT sha256('viewer'::bytea),9999999999,id FROM viewers WHERE project='${id}'`,
     );
     const guest = await cabinet('viewer');
+    assert.deepEqual(
+      await guest.locator('#project option').evaluateAll((options) => options.map((o) => o.value)),
+      [id],
+    );
     await report(guest, '/help');
     assert.ok(await guest.isHidden('#enable-traffic'));
     assert.ok(await guest.isHidden('#connect-traffic'));
     await owner.uncheck('[name=analytics]');
     await owner.click('#settings .primary');
     await report(owner, 'отключена');
+    await shop.evaluate(() => sessionStorage.clear());
     await visit();
     assert.equal(hits.length, 1);
     console.log(

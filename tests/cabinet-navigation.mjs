@@ -62,7 +62,22 @@ export async function checkNavigation(browser, base) {
       });
     });
     const nav = page.locator('.side nav');
+    const destinations = {
+      overview: ['Обзор', '#visits'],
+      tasks: ['Задачи', '#tasklist'],
+      spend: ['Расход', '#usage'],
+      actions: ['Действия', 'h2'],
+      trace: ['Транскрипты', '#trace-list'],
+      setup: ['Настройки', '#settings'],
+      access: ['Доступ', '.panel'],
+    };
     const check = async (id) => {
+      const [label, content] = destinations[id];
+      assert.equal(
+        await nav.getByRole('link', { name: label, exact: true }).getAttribute('href'),
+        '#' + id,
+      );
+      assert.ok(await page.locator(`#${id} ${content}`).count(), `${label}: missing ${content}`);
       await page.waitForFunction(
         (id) => {
           const active = document.querySelectorAll('.side nav [aria-current]');
@@ -89,8 +104,10 @@ export async function checkNavigation(browser, base) {
       await check(id);
     };
     const reports = ['tasks', 'spend', 'actions', 'overview'];
-    const all = [...reports, 'access', 'trace', 'setup'];
+    const all = Object.keys(destinations);
     await page.goto(base + '/admin');
+    await nav.waitFor();
+    assert.equal(await nav.locator('a:visible').count(), all.length);
     const capture = async (name) => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, name);
       if (process.env.CABINET_SHOTS)
@@ -104,13 +121,17 @@ export async function checkNavigation(browser, base) {
     await capture('empty');
     await nav.locator('[href="#tasks"]').press('Enter');
     await check('tasks');
-    for (const id of all) await click(id);
+    for (const id of all) {
+      await click(id);
+      await page.reload();
+      await check(id);
+    }
     await page.selectOption('#project', 'full');
     await click('spend');
     late.resolve();
     await page.waitForFunction(() => document.querySelector('#k-tasks').textContent === '12');
     await check('spend');
-    for (const id of ['overview', 'tasks', 'setup', 'access']) {
+    for (const id of all) {
       await click(id);
       await capture(id);
     }
