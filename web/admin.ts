@@ -425,9 +425,11 @@ function mount() {
     tasks(report);
     renderEvents(report, el<HTMLSelectElement>('#author').value);
     renderUsage(report);
+    navigate();
     if (!readonly && saved) {
       await transcripts(el('#trace-list'), headers).show(id);
       if (project.value === id) await viewers(id);
+      if (project.value === id) navigate();
     }
   };
   const select = async () => {
@@ -446,16 +448,11 @@ function mount() {
     const d = (await api()) as Catalog;
     projects = d.projects;
     readonly = !!d.readonly;
-    for (const selector of [
-      '#setup',
-      '#access',
-      '#trace',
-      '#new',
-      'a[href="#setup"]',
-      'a[href="#access"]',
-      'a[href="#trace"]',
-    ])
+    for (const selector of ['#setup', '#access', '#trace']) {
       el(selector).hidden = readonly;
+      el(`.side a[href="${selector}"]`).hidden = readonly;
+    }
+    el('#new').hidden = readonly;
     login.reset();
     login.hidden = true;
     el('main').hidden = false;
@@ -532,19 +529,26 @@ function mount() {
     URL.revokeObjectURL(a.href);
   };
   const links = [...document.querySelectorAll<HTMLAnchorElement>('.side nav a')];
-  const spy = new IntersectionObserver(
-    (seen) => {
-      for (const s of seen)
-        if (s.isIntersecting)
-          for (const a of links) {
-            const on = a.hash === '#' + s.target.id;
-            a.toggleAttribute('aria-current', on);
-            if (on) text('#heading', a.textContent ?? 'Обзор');
-          }
-    },
-    { rootMargin: '-40% 0px -55% 0px' },
-  );
-  for (const s of document.querySelectorAll('main section')) spy.observe(s);
+  const navigate = () => {
+    if (el('main').hidden) return;
+    const requested = links.find((a) => a.hash === location.hash);
+    const active = requested && !requested.hidden ? requested : links[0]!;
+    if (requested?.hidden) history.replaceState(null, '', active.hash);
+    for (const a of links) {
+      if (a === active) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    }
+    text('#heading', active.textContent ?? 'Обзор');
+    if (requested) el(active.hash === '#overview' ? '.bar' : active.hash).scrollIntoView();
+  };
+  window.addEventListener('hashchange', navigate);
+  for (const link of links)
+    link.onclick = (event) => {
+      if (link.hash === location.hash && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        navigate();
+      }
+    };
 }
 
 // Render the cabinet's own charts without opening an authenticated session.

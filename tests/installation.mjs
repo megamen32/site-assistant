@@ -12,6 +12,7 @@ import {
 } from './turns.mjs';
 import { checkLanding } from './landing.mjs';
 import { checkCabinet } from './cabinet-mcp.mjs';
+import { checkNavigation } from './cabinet-navigation.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
 import { checkSharing, checkHistory } from './continuity.mjs';
 import { travelPage, travelSteps, checkTravel } from './travel.mjs';
@@ -177,6 +178,7 @@ try {
     chromiumSandbox: process.env.CI !== 'true',
   });
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  await checkNavigation(browser, base);
   const { projects } = await (await fetch(`${base}/admin/projects`, { headers })).json();
   const demo = await fetch(`${base}/admin/projects/demo`, {
     method: 'POST',

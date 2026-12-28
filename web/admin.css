@@ -17,7 +17,6 @@
   margin: 0;
 }
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: 16px;
   background: #090909;
   color: var(--paper);
@@ -589,12 +588,13 @@ label > :is(input, select, textarea) {
     padding-top: 18px;
   }
 }
+#setup,
+#actions:has(+ [hidden]) {
+  min-height: 100vh;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
     animation: none !important;
-  }
-  html {
-    scroll-behavior: auto;
   }
 }
