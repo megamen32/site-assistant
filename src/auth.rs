@@ -62,7 +62,7 @@ fn derive(password: &str) -> io::Result<([u8; 16], [u8; 32])> {
     Ok((salt, hash))
 }
 
-fn digest(key: &str) -> digest::Digest {
+pub(crate) fn digest(key: &str) -> digest::Digest {
     digest::digest(&digest::SHA256, key.as_bytes())
 }
 
@@ -103,7 +103,7 @@ pub struct Credentials {
     invite: Option<String>,
 }
 
-fn token() -> Api<String> {
+pub(crate) fn token() -> Api<String> {
     Ok(random::<32>()
         .map_err(|_| INTERNAL)?
         .map(|b| format!("{b:02x}"))
@@ -123,8 +123,11 @@ pub async fn scope(a: &App, h: &HeaderMap) -> Api<Option<String>> {
 }
 pub async fn viewers(State(a): State<App>, h: HeaderMap, Path(project): Path<String>) -> Js {
     a.owner(&h).await?;
+    guest_rows(&a.db, &project).await
+}
+pub async fn guest_rows(db: &PgPool, project: &str) -> Js {
     let rows=sqlx::query("SELECT id,username FROM viewers WHERE project=$1 AND (invite IS NULL OR expires>$2) ORDER BY id DESC")
-        .bind(&project).bind(epoch()).fetch_all(&a.db).await.map_err(|_|INTERNAL)?;
+        .bind(project).bind(epoch()).fetch_all(db).await.map_err(|_|INTERNAL)?;
     Ok(Json(json!(
         rows.into_iter()
             .map(|r| json!({"id":r.get::<i64,_>(0),"name":r.get::<Option<String>,_>(1)}))
@@ -134,15 +137,19 @@ pub async fn viewers(State(a): State<App>, h: HeaderMap, Path(project): Path<Str
 pub async fn invite(State(a): State<App>, h: HeaderMap, Path(project): Path<String>) -> Js {
     a.owner(&h).await?;
     load(&a.db, &project).await?;
+    let key = insert_invite(&mut *a.db.acquire().await.map_err(|_| INTERNAL)?, &project).await?;
+    Ok(Json(json!({"invite":key})))
+}
+pub async fn insert_invite(db: &mut sqlx::PgConnection, project: &str) -> Api<String> {
     let key = token()?;
     sqlx::query("INSERT INTO viewers(project,invite,expires) VALUES($1,$2,$3)")
-        .bind(&project)
+        .bind(project)
         .bind(digest(&key).as_ref())
         .bind(epoch() + 86400)
-        .execute(&a.db)
+        .execute(db)
         .await
         .map_err(|_| INTERNAL)?;
-    Ok(Json(json!({"invite":key})))
+    Ok(key)
 }
 pub async fn revoke(
     State(a): State<App>,

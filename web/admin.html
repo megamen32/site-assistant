@@ -226,6 +226,42 @@
             <button class="btn sm" id="copy-link">Скопировать</button>
           </div>
           <div id="viewers"></div>
+          <h2>Агенты · MCP</h2>
+          <p>
+            Полный доступ ко всем проектам, настройкам, гостям и транскриптам. Подключайте только
+            доверенные приложения.
+          </p>
+          <label>
+            Адрес сервера · Streamable HTTP
+            <input id="agent-url" readonly />
+          </label>
+          <p>
+            Выберите OAuth в клиенте и подтвердите вход здесь. Если клиент принимает Bearer,
+            выпустите для него отдельный токен.
+          </p>
+          <div id="consent" hidden>
+            <h3>Разрешить полный доступ ко всем проектам?</h3>
+            <p id="destination"></p>
+            <button class="btn primary" id="allow-agent">Разрешить доступ</button>
+            <a href="/admin">Отмена</a>
+          </div>
+          <label>
+            Название агента
+            <input id="agent-name" placeholder="Мой клиент" />
+          </label>
+          <button class="btn" id="issue-token">Выпустить Bearer-токен</button>
+          <div id="secret" hidden>
+            <label>
+              Скопируйте сейчас. Токен показывается один раз.
+              <input readonly autocomplete="off" id="agent-token" />
+            </label>
+            <button class="btn" id="copy-token">Скопировать и скрыть</button>
+          </div>
+          <div id="agents"></div>
+          <details>
+            <summary>Журнал изменений агентов</summary>
+            <div id="agent-log"></div>
+          </details>
         </section>
         <section id="trace">
           <h2>Транскрипты</h2>
@@ -261,7 +297,7 @@
               </label>
               <label>
                 Размер запроса к модели, КиБ
-                <input name="request_kib" type="number" min="16" max="4096" required />
+                <input name="request_kib" type="number" min="16" max="1024" required />
               </label>
               <label>
                 Максимум шагов

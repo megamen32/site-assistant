@@ -11,6 +11,7 @@ import {
   requestedSteps,
 } from './turns.mjs';
 import { checkLanding } from './landing.mjs';
+import { checkCabinet } from './cabinet-mcp.mjs';
 import { checkDev, checkFlags, checkSelection } from './diagnostics.mjs';
 import { checkSharing, checkHistory } from './continuity.mjs';
 import { travelPage, travelSteps, checkTravel } from './travel.mjs';
@@ -232,6 +233,7 @@ try {
   await owner.locator('[name=origin]').blur();
   assert.equal(await owner.inputValue('[name=origin]'), 'https://example.com');
   await owner.fill('[name=origin]', site.origin + '/');
+  await owner.fill('[name=instructions]', 'я'.repeat(5000));
   assert.equal(await owner.inputValue('[name=request_kib]'), '1024');
   await owner.fill('[name=request_kib]', '96');
   await owner.selectOption('#models', 'second');
@@ -248,6 +250,11 @@ try {
     await owner.click('#settings button.primary');
     await owner.getByText('Сохранено', { exact: true }).waitFor();
   };
+  await save();
+  const stored = await (await fetch(`${base}/admin/projects`, { headers })).json();
+  assert.equal(stored.projects[id].instructions, 'я'.repeat(5000));
+  await checkCabinet(owner, base, id);
+  await owner.fill('[name=instructions]', '');
   await save();
   snippet = await owner.innerText('#snippet');
   assert.ok(snippet.includes(`data-project="${id}"`));
@@ -444,6 +451,14 @@ try {
   await p.goto(site.origin + '/?sa=dev');
   await p.click('#launcher');
   assert.equal(await p.evaluate(() => window.devLoaded), true);
+  await p.evaluate(() =>
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<article>${'Описание услуги. '.repeat(220)}<p>Разовый визит — <strong>7 620 ₽</strong></p></article>
+    <aside data-sa-private><b>private-note</b></aside><p hidden>hidden-note</p>
+    <div contenteditable>edited-note</div><textarea hidden>draft-note</textarea>`,
+    ),
+  );
   await ask('Включи доставку');
   await p.locator('#yes:visible').click();
   await finished();
@@ -455,6 +470,11 @@ try {
   assert.match(await p.innerText('#feed'), /local\/test/);
   assert.equal(await check.isChecked(), true);
   assert.equal(calls.length, 3);
+  assert.match(calls[0].messages[0].content, /7 620 ₽/);
+  assert.doesNotMatch(
+    JSON.stringify(calls[0].messages),
+    /private-note|hidden-note|edited-note|draft-note/,
+  );
   assert.equal(calls[0].tools[0].function.name, 'act');
   assert.equal(calls[1].messages.at(-1).role, 'tool');
   assert.ok(calls[2].messages.some((m) => m.role === 'tool'));

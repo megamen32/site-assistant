@@ -1,0 +1,18 @@
+CREATE TABLE IF NOT EXISTS agent_keys (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name TEXT NOT NULL, digest BYTEA UNIQUE NOT NULL,
+    client TEXT, expires BIGINT, refresh BYTEA UNIQUE, refresh_until BIGINT
+);
+CREATE TABLE IF NOT EXISTS agent_clients (
+    id TEXT PRIMARY KEY, redirects TEXT[] NOT NULL, name TEXT NOT NULL,
+    registered TIMESTAMPTZ DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS agent_codes (
+    digest BYTEA PRIMARY KEY, client TEXT NOT NULL, redirect TEXT NOT NULL,
+    challenge TEXT NOT NULL, expires BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_log (
+    seq BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    at TIMESTAMPTZ DEFAULT now(), actor TEXT NOT NULL, project TEXT NOT NULL,
+    action TEXT NOT NULL, fields TEXT[] NOT NULL
+);

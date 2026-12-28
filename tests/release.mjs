@@ -58,9 +58,11 @@ try {
     await p.setViewportSize({ width: 390, height: 844 });
     await p.route('**/events', (route) => route.fulfill({ status: 204 }));
     let calls = 0;
+    const prices = [];
     await p.route('**/chat/completions', (route) => {
       const { model, messages } = route.request().postDataJSON();
       const first = messages.at(-1).role === 'user';
+      if (first) prices.push(messages[0].content.includes('7 620 ₽'));
       calls++;
       const message = first
         ? {
@@ -107,7 +109,7 @@ try {
       await p.route(path, (route) =>
         route.fulfill({
           contentType: 'text/html; charset=utf-8',
-          body: `<!doctype html><meta name="viewport" content="width=device-width"><button style="position:fixed;right:90px;bottom:100px" onclick="window.count=(window.count||0)+1">Тест</button>${tag}`,
+          body: `<!doctype html><meta name="viewport" content="width=device-width"><button style="position:fixed;right:90px;bottom:100px" onclick="window.count=(window.count||0)+1">Тест</button><article>${'Описание. '.repeat(400)}<p>Разовый визит — 7 620 ₽</p></article>${tag}`,
         }),
       );
       await p.goto(path);
@@ -130,6 +132,7 @@ try {
       console.log('PASS:', channel, 'one click');
     }
     assert.equal(calls, 4);
+    assert.deepEqual(prices, [true, true]);
   }
   assert.deepEqual(errors, []);
 } finally {

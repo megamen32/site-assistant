@@ -17,6 +17,9 @@ pub async fn connect(url: &str) -> Result<PgPool, sqlx::Error> {
     sqlx::raw_sql(include_str!("../migrations/0001_site_assistant.sql"))
         .execute(&mut *tx)
         .await?;
+    sqlx::raw_sql(include_str!("../migrations/0002_agents.sql"))
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(db)
 }

@@ -64,7 +64,15 @@ pub fn routes() -> Router<super::App> {
         )
         .route(
             "/admin",
-            get(|| async { Html(include_str!("../web/admin.html")) }),
+            get(|| async {
+                (
+                    [
+                        ("content-security-policy", "frame-ancestors 'none'"),
+                        ("referrer-policy", "no-referrer"),
+                    ],
+                    Html(include_str!("../web/admin.html")),
+                )
+            }),
         )
         .route(
             "/landing",

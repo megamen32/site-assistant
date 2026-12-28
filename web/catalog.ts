@@ -15,6 +15,28 @@ export function frame(page: Page, limit: number) {
 }
 type Frame = ReturnType<typeof frame>;
 
+// Read rendered prose without serializing form values, the widget or private subtrees.
+function pageText() {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const lines: string[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent?.trim();
+    const el = n.parentElement;
+    if (
+      !text ||
+      !el ||
+      el.isContentEditable ||
+      el.closest(
+        'script,style,noscript,template,textarea,select,output,[role=textbox],[hidden],[data-bezbrowser-ignore],site-assistant-widget',
+      ) ||
+      privateControl(el)
+    )
+      continue;
+    if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) lines.push(text);
+  }
+  return lines.join(' ').replace(/\s+/g, ' ');
+}
+
 function pictures() {
   return [...document.querySelectorAll('img,canvas')]
     .filter((el): el is HTMLImageElement | HTMLCanvasElement => {
@@ -157,6 +179,7 @@ export function bind(
   return {
     tools,
     refresh,
+    pageText,
     takeImage: () => {
       const image = pending;
       pending = undefined;

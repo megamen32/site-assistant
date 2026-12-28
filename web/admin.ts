@@ -1,5 +1,6 @@
 // Кабинет. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
 import { transcripts } from './trace';
+import { agents } from './agents';
 import { installation, type Project } from './installation';
 import { intentRows, type Intent } from './intents';
 
@@ -461,6 +462,7 @@ function mount() {
     for (const [id, p] of Object.entries(projects))
       project.add(new Option(`${p.origin} · ${id}`, id));
     for (const m of d.models) el<HTMLSelectElement>('#models').add(new Option(m.model, m.model));
+    if (!readonly) agents(headers, notice);
     await select();
   };
   login.onsubmit = run(async () => {

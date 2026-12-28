@@ -1,7 +1,9 @@
 #[cfg(test)]
 mod agent_probe;
 mod auth;
+mod cabinet;
 mod gateway;
+mod oauth;
 mod pages;
 mod pg_store;
 mod policy;
@@ -26,6 +28,8 @@ use std::{env, sync::Arc, time::Duration};
 
 #[derive(Clone)]
 struct App {
+    origin: String,
+    changes: tokio::sync::watch::Sender<()>,
     db: PgPool,
     http: reqwest::Client,
     profiles: Arc<Vec<Provider>>,
@@ -141,8 +145,14 @@ async fn save(
     Json(p): Json<Project>,
 ) -> Js {
     a.owner(&h).await?;
+    validate(&a, &id, &p)?;
+    save_project(&a.db, &id, &p).await?;
+    a.changes.send_replace(());
+    Ok(Json(json!({"saved":true})))
+}
+fn validate(a: &App, id: &str, p: &Project) -> Api<()> {
     let url = reqwest::Url::parse(&p.origin).map_err(|_| INVALID)?;
-    if !slug(&id)
+    if !slug(id)
         || (!p.rybbit.is_empty()
             && (p.rybbit.len() != 12 || !p.rybbit.bytes().all(|b| b.is_ascii_hexdigit())))
         || url.origin().ascii_serialization() != p.origin
@@ -150,7 +160,6 @@ async fn save(
             || url.scheme() == "http" && matches!(url.host_str(), Some("localhost" | "127.0.0.1")))
         || p.name.trim().is_empty()
         || p.name.len() > 120
-        || p.instructions.len() > 3000
         || !a.profiles.iter().any(|m| m.model == p.model)
         || !(1..=30).contains(&p.steps)
         || !(16..=TRANSPORT_MAX / 1024).contains(&p.request_kib)
@@ -160,8 +169,7 @@ async fn save(
     {
         return Err(INVALID);
     }
-    save_project(&a.db, &id, &p).await?;
-    Ok(Json(json!({"saved":true})))
+    Ok(())
 }
 async fn stats(State(a): State<App>, Path(id): Path<String>, h: HeaderMap) -> Js {
     if auth::scope(&a, &h)
@@ -397,6 +405,8 @@ async fn main() {
     let token = env::var("ADMIN_TOKEN").unwrap_or_default();
     assert!(token.is_empty() || token.len() >= 32);
     let state = App {
+        origin: origin.clone(),
+        changes: tokio::sync::watch::channel(()).0,
         db,
         profiles: Arc::new(profiles),
         admin: Arc::new(token),
@@ -423,6 +433,8 @@ async fn main() {
         )
         .layer(axum::middleware::from_fn(public_headers));
     let router = Router::new()
+        .merge(oauth::routes())
+        .merge(cabinet::routes(&state))
         .merge(public)
         .merge(pages::routes())
         .route("/admin/session", post(auth::login).delete(auth::logout))
