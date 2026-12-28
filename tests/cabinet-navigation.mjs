@@ -94,7 +94,10 @@ export async function checkNavigation(browser, base) {
     const capture = async (name) => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, name);
       if (process.env.CABINET_SHOTS)
-        await page.screenshot({ path: `${process.env.CABINET_SHOTS}/${name}-${width}.png` });
+        await page.screenshot({
+          animations: 'disabled',
+          path: `${process.env.CABINET_SHOTS}/${name}-${width}.png`,
+        });
     };
     await click('overview');
     assert.equal(await page.locator('#axis').count(), 1);
