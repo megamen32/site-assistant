@@ -111,10 +111,27 @@
             <p class="k" id="context">Кабинет</p>
             <h1 id="heading">Обзор</h1>
           </div>
-          <p class="meta" id="period">Последние 30 дней</p>
+          <p class="meta" id="period">
+            Помощник · до 100 последних вызовов и до 500 групп действий за 30 дней. Расходы — с
+            начала месяца (UTC).
+          </p>
         </header>
         <p id="loading" role="status" hidden>Загружаем отчёты…</p>
         <section id="overview">
+          <div class="panel" id="traffic">
+            <div class="row">
+              <strong>Посещаемость сайта · Rybbit</strong>
+              <select id="days" aria-label="Период посещаемости">
+                <option value="1">Сегодня</option>
+                <option value="7" selected>7 дней</option>
+                <option value="30">30 дней</option>
+              </select>
+            </div>
+            <p class="meta" id="dates"></p>
+            <div role="status" id="visits"></div>
+            <a href="#setup" id="connect-traffic" hidden>Настроить посещаемость</a>
+          </div>
+          <h3>Помощник · задачи и расходы</h3>
           <div class="kpis">
             <div class="kpi">
               <span class="k">Задачи</span>
@@ -180,15 +197,6 @@
               оплату.
             </p>
             <div id="intents" style="overflow: auto"></div>
-            <a
-              id="rybbit-link"
-              href="https://rybbit.bezrabotnyi.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              hidden
-            >
-              Веб-аналитика в Rybbit ↗
-            </a>
           </div>
         </section>
         <section id="tasks">
@@ -328,10 +336,6 @@
               До вызова модели резервируется верхняя оценка. Неподтверждённые расходы остаются в
               резерве.
             </small>
-            <label>
-              Rybbit · ID сайта (необязательно)
-              <input name="rybbit" pattern="[0-9a-fA-F]{12}" />
-            </label>
             <div class="checks">
               <label>
                 <input type="checkbox" name="enabled" />
@@ -339,7 +343,7 @@
               </label>
               <label>
                 <input name="analytics" type="checkbox" />
-                Аналитика кликов
+                Сбор кликов и подключённой посещаемости
               </label>
               <label>
                 <input name="confirm" type="checkbox" />
@@ -351,6 +355,13 @@
               </label>
             </div>
             <button class="btn primary">Сохранить настройки</button>
+            <h3>Посещаемость сайта · Rybbit</h3>
+            <p>
+              Один код помощника для кликов и просмотров. Подключение включает оба вида сбора для
+              указанного домена. Чтобы отключить их, снимите галочку сбора и сохраните настройки.
+            </p>
+            <button class="btn" id="enable-traffic">Сохранить и подключить посещаемость</button>
+            <p role="status" id="binding"></p>
             <h3>Код подключения</h3>
             <p>
               Вставьте один раз перед &lt;/body&gt; на страницах сайта. Для www и других поддоменов

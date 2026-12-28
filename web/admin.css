@@ -248,7 +248,20 @@ section {
   background: #111;
   border-radius: 12px;
 }
-#loading:not([hidden]) ~ :is(#overview, #tasks, #actions, #spend) > :not(h2) {
+#traffic {
+  overflow-wrap: anywhere;
+}
+#visits .meta {
+  text-transform: none;
+}
+#traffic .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#traffic select {
+  width: auto;
+}
+#loading:not([hidden]) ~ :is(#overview, #tasks, #actions, #spend) > :not(h2, #traffic) {
   display: none;
 }
 summary {

@@ -1,4 +1,5 @@
 import { exampleReport } from './report-preview';
+import { traffic } from './traffic';
 // Кабинет. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
 import { transcripts } from './trace';
 import { agents } from './agents';
@@ -347,6 +348,8 @@ function mount() {
   const login = el<HTMLFormElement>('#login');
   const setup = installation(form, notice);
   const headers = { 'X-Site-Assistant': 'admin', 'Content-Type': 'application/json' };
+  const visits = traffic(headers);
+  let revision = 0;
   let projects: Record<string, Project> = {};
   let report: Report | null = null;
   const api = async (path = '', data?: Project): Promise<unknown> => {
@@ -416,22 +419,23 @@ function mount() {
     notice.textContent = 'Ссылка скопирована';
   });
   const refresh = async () => {
+    const current = ++revision;
     const id = project.value;
     const saved = !!projects[id]?.origin;
+    void visits.show(saved ? id : '', readonly);
     let data: Report;
     try {
       data = saved ? ((await api('/' + id)) as Report) : { trace: [], events: [], usage: [] };
     } catch (error) {
-      if (id !== project.value) return;
+      if (current !== revision) return;
       text('#loading', 'Не удалось загрузить отчёты. Нажмите «Обновить».');
       throw error;
     }
-    if (id !== project.value) return;
+    if (current !== revision) return;
     report = data;
     el('#loading').hidden = true;
     el<HTMLButtonElement>('#export').disabled = false;
     overview(report, Number(projects[id]?.monthly ?? 1));
-    el('#rybbit-link').hidden = !projects[id]?.rybbit || !projects[id]?.analytics;
     tasks(report);
     renderEvents(report, el<HTMLSelectElement>('#author').value);
     renderUsage(report);
@@ -444,6 +448,7 @@ function mount() {
   };
   const select = async () => {
     const id = project.value;
+    text('#binding', '');
     el('#invitation').hidden = true;
     el('#viewers').replaceChildren();
     link.value = '';
@@ -518,15 +523,25 @@ function mount() {
     location.hash = '#setup';
     setup.focus();
   });
-  form.onsubmit = run(async () => {
+  form.onsubmit = run(async (event) => {
     const id = project.value;
-    const p = setup.read();
-    if (!p) return;
+    const fields = setup.read();
+    if (!fields || readonly) return;
+    const old = projects[id];
+    const p = { ...fields, rybbit: old?.origin === fields.origin ? (old.rybbit ?? '') : '' };
     await api('/' + id, p);
     projects[id] = p;
+    if (project.value !== id) return;
+    const result =
+      (event as SubmitEvent).submitter?.id === 'enable-traffic' ? await visits.enable(id) : null;
+    if (result?.tracker) projects[id] = { ...p, analytics: true, rybbit: result.tracker };
+    if (project.value !== id) return;
     if (project.selectedOptions[0]) project.selectedOptions[0].textContent = `${p.origin} · ${id}`;
     await select();
-    notice.textContent = 'Сохранено';
+    if (project.value === id) {
+      text('#binding', result?.message ?? '');
+      notice.textContent = result?.message ?? 'Сохранено';
+    }
   });
   project.onchange = run(select);
   el('#refresh').onclick = run(refresh);

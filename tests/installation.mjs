@@ -241,7 +241,7 @@ try {
   await owner.selectOption('#models', 'second');
   await owner.check('[name=enabled]');
   await owner.check('[name=analytics]');
-  await owner.fill('[name=rybbit]', 'a123456789ab');
+  assert.equal(await owner.locator('[name=rybbit]').count(), 0);
   const traffic = [];
   const p = await browser.newPage();
   await p.route('https://rybbit.bezrabotnyi.com/api/track', (route) => {
@@ -255,6 +255,19 @@ try {
   await save();
   const stored = await (await fetch(`${base}/admin/projects`, { headers })).json();
   assert.equal(stored.projects[id].instructions, 'я'.repeat(5000));
+  // An existing installation keeps its tracker through ordinary settings edits.
+  assert.ok(
+    (
+      await fetch(`${base}/admin/projects/${id}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...stored.projects[id], rybbit: 'a123456789ab' }),
+      })
+    ).ok,
+  );
+  await owner.reload();
+  await owner.selectOption('#project', id);
+  await owner.locator('#snippet').filter({ hasText: id }).waitFor();
   await checkCabinet(owner, base, id);
   await owner.fill('[name=instructions]', '');
   await save();

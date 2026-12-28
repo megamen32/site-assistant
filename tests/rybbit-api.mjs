@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { checkTraffic } from './cabinet-traffic.mjs';
+const hits = [];
 const db = process.env.SITE_ASSISTANT_POSTGRES_TEST_URL;
 assert.ok(db);
 assert.equal(new URL(db).port, process.env.PGPORT);
@@ -33,8 +35,27 @@ const api = createServer(async (req, res) => {
     });
     return send(sites[0]);
   }
-  assert.equal(q.get('time_zone'), 'Europe/Moscow');
-  assert.equal(q.get('start_date'), '2026-12-27');
+  if (pathname.startsWith('/api/sites/33/')) {
+    assert.equal(q.get('time_zone'), 'UTC');
+    assert.deepEqual(JSON.parse(q.get('filters'))[0].value, ['shop.invalid']);
+    if (pathname.endsWith('/overview'))
+      return send({ data: { users: hits.length, pageviews: hits.length } });
+    return send({
+      data: {
+        data: hits.map((hit) => ({
+          value: q.get('parameter') === 'pathname' ? hit.pathname : new URL(hit.referrer).hostname,
+          count: 1,
+          pageviews: 1,
+        })),
+      },
+    });
+  }
+  if (empty && q.get('time_zone') === 'UTC') {
+    assert.ok(q.get('start_date') <= q.get('end_date'));
+  } else {
+    assert.equal(q.get('time_zone'), 'Europe/Moscow');
+    assert.equal(q.get('start_date'), '2026-12-27');
+  }
   assert.deepEqual(JSON.parse(q.get('filters')), [
     { parameter: 'hostname', type: 'equals', value: ['demo.invalid'] },
   ]);
@@ -126,6 +147,10 @@ try {
   assert.equal((await call(report)).status, 'unavailable');
   assert.ok((await call('')).projects.demo);
   await call('/demo');
+  down = false;
+  sites.push({ ...sites[0], domain: 'shop.invalid', siteId: 33, id: 'abcdef012346' });
+  sql("INSERT INTO owner_sessions VALUES(sha256('owner'::bytea),9999999999)");
+  await checkTraffic(new URL(base).origin, hits, sql);
 } finally {
   service.kill();
   api.close();
