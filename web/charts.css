@@ -1,0 +1,210 @@
+/* Обзор */
+.panel,
+.kpis {
+  min-width: 0;
+  border-radius: 14px;
+  background: #111;
+}
+.kpis {
+  background: linear-gradient(130deg, #1d1b18, #101010 75%);
+}
+.axis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--grey);
+}
+.axis span::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: var(--gold);
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.axis span:last-child::before {
+  opacity: 0.55;
+}
+.chart:empty,
+.chart:empty + .axis {
+  display: none;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 18px;
+  border: 1px solid var(--line);
+}
+.kpi:not(:last-child) {
+  border-right: 1px solid var(--line2);
+}
+.kpi {
+  padding: 14px 16px;
+}
+.kpi b {
+  display: block;
+  margin-top: 8px;
+  font: 400 28px/1.1 var(--serif);
+}
+.panel {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+}
+.panel .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.donut {
+  position: relative;
+  width: 140px;
+  margin: 14px auto 6px;
+}
+.donut .center {
+  position: absolute;
+  inset: 0 0 auto;
+  aspect-ratio: 1;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.donut .center b {
+  font: 400 24px/1 var(--serif);
+}
+#total {
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--grey);
+}
+.legend {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--grey);
+}
+.legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.legend b,
+.stage b,
+.viz .row b {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.donut .center small {
+  font-size: 11px;
+  color: var(--dim);
+}
+.funnel {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.stage {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  font-size: 12.5px;
+  color: var(--grey);
+}
+.stage i {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  height: 14px;
+  background: linear-gradient(90deg, #7a5a2a, var(--gold));
+}
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 110px;
+  margin-top: 14px;
+}
+.chart .col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  gap: 1px;
+  height: 100%;
+  min-width: 0;
+}
+.chart.sparse .col {
+  max-width: 34px;
+}
+.chart .col i {
+  display: block;
+  width: 100%;
+  background: var(--gold);
+}
+.grid3,
+.grid2 {
+  display: grid;
+  gap: 16px;
+}
+.grid3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.grid2 {
+  grid-template-columns: 1fr 1fr;
+}
+.viz {
+  margin-top: 14px;
+}
+.stack {
+  display: flex;
+  height: 14px;
+  gap: 2px;
+  background: #1c1c1c;
+}
+.panel.off {
+  border-style: dashed;
+}
+.panel.off .meta {
+  display: block;
+  margin-top: 12px;
+}
+.stack i {
+  display: block;
+  height: 100%;
+}
+.viz .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 2fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--grey);
+}
+.track {
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: #1c1c1c;
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7a5a2a, var(--gold));
+}
+
+/* Таблицы и задачи */

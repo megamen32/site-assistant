@@ -35,6 +35,7 @@ export function agents(headers: HeadersInit, notice: HTMLElement) {
   const refresh = async () => {
     const data: Access = await api('agents');
     element('agent-log').replaceChildren(...data.log.map(line));
+    if (!data.log.length) element('agent-log').textContent = 'Изменений пока нет.';
     element('agents').replaceChildren(
       ...data.keys.map(([id, name]) => {
         const p = line(`${name} · ${id} `);

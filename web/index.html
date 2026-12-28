@@ -9,7 +9,7 @@
         --bg: #090909;
         --ink: #f6f3eb;
         --mute: #bbb9b6;
-        --dim: #8a8784;
+        --dim: #aaa6a0;
         --line: #ffffff2b;
         --gold: #f0c992;
         --jade: #8fd6ae;
@@ -61,7 +61,7 @@
         display: inline-flex;
         align-items: center;
         gap: 10px;
-        font: 500 13px/1 var(--sans);
+        font: 600 13px/1 var(--sans);
         letter-spacing: -0.04em;
         font-size: 1.15rem;
         white-space: nowrap;
@@ -80,6 +80,12 @@
       }
       .links a {
         transition: color 0.3s;
+      }
+      .links a[href='/admin'] {
+        color: var(--gold);
+        border: 1px solid var(--line);
+        padding: 0.65em 0.9em;
+        border-radius: 2em;
       }
       .links a:hover {
         color: var(--gold);

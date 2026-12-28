@@ -9,7 +9,7 @@
   background: #090909;
   color: var(--paper);
   font:
-    16px Arial,
+    16px/1.5 Arial,
     sans-serif;
 }
 * {
@@ -59,6 +59,14 @@ section {
   border-radius: 100%;
   box-shadow: inset 4px 0 var(--gold);
   transform: rotate(32deg);
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+header a:hover,
+footer a:hover {
+  color: var(--gold);
 }
 header .account {
   color: var(--gold);

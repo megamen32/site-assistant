@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 
 const trace = Array.from({ length: 12 }, (_, at) => ({
-  at,
+  at: 1767225600 + at * 86400,
+  input: 10,
+  output: 2,
+  status: 200,
+  outcome: at < 8 ? 'verified' : at < 10 ? 'failed' : null,
   task: `task-${at}`,
   ms: 10,
   messages: 1,
@@ -16,18 +20,26 @@ export async function checkNavigation(browser, base) {
     let readonly = false;
     const projects = {
       empty: { origin: 'https://empty.invalid' },
-      full: { origin: 'https://full.invalid' },
+      full: {
+        origin: 'https://full.invalid',
+        name: 'Помощник',
+        monthly: 1000,
+        per_task: 100,
+        steps: 5,
+        request_kib: 64,
+        enabled: true,
+      },
     };
     const late = Promise.withResolvers();
     await page.route('**/admin/**', async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === '/admin/projects')
-        return route.fulfill({ json: { projects, models: [], readonly } });
+        return route.fulfill({ json: { projects, models: [{ model: 'fixture' }], readonly } });
       if (path === '/admin/agents') return route.fulfill({ json: { keys: [], log: [] } });
       if (!path.startsWith('/admin/projects/')) return route.fulfill({ json: [] });
       const full = path.endsWith('/full');
       if (full) await late.promise;
-      const usage = trace.map(({ at }) => ({
+      const usage = trace.map((_, at) => ({
         day: `2026-01-${String(at + 1).padStart(2, '0')}`,
         model: 'fixture',
         tasks: 1,
@@ -79,12 +91,33 @@ export async function checkNavigation(browser, base) {
     const reports = ['tasks', 'spend', 'actions', 'overview'];
     const all = [...reports, 'access', 'trace', 'setup'];
     await page.goto(base + '/admin');
+    const capture = async (name) => {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, name);
+      if (process.env.CABINET_SHOTS)
+        await page.screenshot({ path: `${process.env.CABINET_SHOTS}/${name}-${width}.png` });
+    };
+    await click('overview');
+    assert.equal(await page.locator('#axis').count(), 1);
+    await capture('empty');
+    await nav.locator('[href="#tasks"]').press('Enter');
+    await check('tasks');
     for (const id of all) await click(id);
     await page.selectOption('#project', 'full');
     await click('spend');
     late.resolve();
     await page.waitForFunction(() => document.querySelector('#k-tasks').textContent === '12');
     await check('spend');
+    for (const id of ['overview', 'tasks', 'setup', 'access']) {
+      await click(id);
+      await capture(id);
+    }
+    assert.equal(await page.locator('#access .panel').count(), 2);
+    await page.selectOption('#project', 'empty');
+    assert.equal(await page.inputValue('[name="name"]'), '');
+    await page.waitForFunction(() => document.querySelector('#k-tasks').textContent === '0');
+    await click('tasks');
+    await capture('empty-tasks');
+    await page.selectOption('#project', 'full');
     for (const id of all) await click(id);
     await click('tasks');
     await click('tasks');

@@ -1,3 +1,4 @@
+import { exampleReport } from './report-preview';
 // Кабинет. Подсчёты и фигуры — чистые функции; запросы, DOM и наблюдатели — в mount().
 import { transcripts } from './trace';
 import { agents } from './agents';
@@ -246,7 +247,7 @@ function overview(report: Report, monthly: number) {
   el('#chart').classList.toggle('sparse', days.length < 12);
   text(
     '#axis',
-    `${days[0]?.[0].slice(5) ?? ''} — ${days.at(-1)?.[0].slice(5) ?? ''} · вход и выход`,
+    days.length ? `${days[0]?.[0].slice(5)} — ${days.at(-1)?.[0].slice(5)}` : 'Пока нет данных',
   );
   const total = report.events.reduce((n, e) => n + e.count, 0),
     authors = byAuthor(report.events);
@@ -417,9 +418,18 @@ function mount() {
   const refresh = async () => {
     const id = project.value;
     const saved = !!projects[id]?.origin;
-    const data = saved ? ((await api('/' + id)) as Report) : { trace: [], events: [], usage: [] };
+    let data: Report;
+    try {
+      data = saved ? ((await api('/' + id)) as Report) : { trace: [], events: [], usage: [] };
+    } catch (error) {
+      if (id !== project.value) return;
+      text('#loading', 'Не удалось загрузить отчёты. Нажмите «Обновить».');
+      throw error;
+    }
     if (id !== project.value) return;
     report = data;
+    el('#loading').hidden = true;
+    el<HTMLButtonElement>('#export').disabled = false;
     overview(report, Number(projects[id]?.monthly ?? 1));
     el('#rybbit-link').hidden = !projects[id]?.rybbit || !projects[id]?.analytics;
     tasks(report);
@@ -440,6 +450,14 @@ function mount() {
     el('#trace-list').replaceChildren();
     const p = projects[id];
     if (!p) return;
+    text('#context', p.origin || 'Новый сайт');
+    for (const heading of document.querySelectorAll<HTMLElement>('section > h2'))
+      heading.dataset.domain = p.origin || 'Новый сайт';
+    text('#guest-domain', p.origin || 'Сначала сохраните сайт');
+    report = null;
+    text('#loading', 'Загружаем отчёты…');
+    el('#loading').hidden = false;
+    el<HTMLButtonElement>('#export').disabled = true;
     el<HTMLButtonElement>('#invite').disabled = !p.origin;
     setup.show(id, p);
     await refresh();
@@ -539,7 +557,12 @@ function mount() {
       else a.removeAttribute('aria-current');
     }
     text('#heading', active.textContent ?? 'Обзор');
-    if (requested) el(active.hash === '#overview' ? '.bar' : active.hash).scrollIntoView();
+    el('#period').hidden = ['#access', '#setup'].includes(active.hash);
+    if (requested) {
+      if (active.hash === '#access' && !el('#consent').hidden)
+        el('#consent').scrollIntoView({ block: 'center' });
+      else el(active.hash === '#overview' ? '.bar' : active.hash).scrollIntoView();
+    }
   };
   window.addEventListener('hashchange', navigate);
   for (const link of links)
@@ -553,47 +576,6 @@ function mount() {
 
 // Render the cabinet's own charts without opening an authenticated session.
 if (location.pathname === '/landing/report') {
-  const trace = Array.from({ length: 12 }, (_, i) => ({
-    task: `example-${i}`,
-    at: i,
-    ms: 0,
-    messages: 0,
-    images: 0,
-    tools: [],
-    requested: [],
-    outcome: i < 8 ? 'verified' : i < 10 ? 'failed' : null,
-  }));
-  const event = (author: string, kind: string, count: number) => ({
-    author,
-    kind,
-    count,
-    visits: count,
-    screen: '',
-    target: '',
-  });
-  const usage = [
-    {
-      day: '',
-      model: '',
-      tasks: 12,
-      input: 3600,
-      output: 600,
-      pending: 0,
-      budget_used: 4200,
-      micro_usd: 0,
-    },
-  ];
-  overview(
-    {
-      trace,
-      usage,
-      events: [
-        event('widget', 'start', 12),
-        event('agent', 'click', 10),
-        event('widget', 'verified', 8),
-      ],
-    },
-    10000,
-  );
+  overview(exampleReport(), 10000);
   document.body.replaceChildren(el('#overview .grid3'));
 } else mount();

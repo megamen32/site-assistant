@@ -94,9 +94,9 @@
           <a href="#tasks">Задачи</a>
           <a href="#spend">Расход</a>
           <a href="#actions">Действия</a>
-          <a href="#access">Доступ</a>
           <a href="#trace">Транскрипты</a>
           <a href="#setup">Настройки</a>
+          <a href="#access">Доступ</a>
         </nav>
         <div class="side-foot">
           <a href="/demo">Демонстрация</a>
@@ -108,11 +108,12 @@
       <div class="content">
         <header class="bar">
           <div>
-            <p class="k">Кабинет</p>
+            <p class="k" id="context">Кабинет</p>
             <h1 id="heading">Обзор</h1>
           </div>
-          <p class="meta">последние 30 дней</p>
+          <p class="meta" id="period">Последние 30 дней</p>
         </header>
+        <p id="loading" role="status" hidden>Загружаем отчёты…</p>
         <section id="overview">
           <div class="kpis">
             <div class="kpi">
@@ -157,7 +158,10 @@
               <span class="meta" id="axis"></span>
             </div>
             <div class="chart" id="chart"></div>
-            <div class="axis" id="axis"></div>
+            <div class="axis">
+              <span>Входные токены</span>
+              <span>Выходные токены</span>
+            </div>
           </div>
           <div class="grid2">
             <div class="panel">
@@ -204,6 +208,7 @@
         </section>
         <section id="actions">
           <h2>Действия · 30 дней</h2>
+          <label for="author">Источник действий</label>
           <select aria-label="Источник" id="author">
             <option value="">Все источники</option>
             <option value="human">Человек</option>
@@ -215,53 +220,63 @@
           <button id="export" class="btn">Выгрузить JSON</button>
         </section>
         <section id="access">
-          <h2>Доступ к проекту</h2>
-          <p>Гость увидит отчёты и расходы выбранного проекта. Логин и пароль он задаст сам.</p>
-          <button class="btn primary" id="invite">Пригласить по ссылке</button>
-          <div id="invitation" hidden>
+          <h2>Доступ</h2>
+          <div class="panel">
+            <span class="k">Выбранный проект</span>
+            <h3>
+              Гости ·
+              <span id="guest-domain"></span>
+            </h3>
+            <p>Гость увидит отчёты и расходы выбранного проекта. Логин и пароль он задаст сам.</p>
+            <button class="btn primary" id="invite">Пригласить по ссылке</button>
+            <div id="invitation" hidden>
+              <label>
+                Одноразовая ссылка на 24 часа
+                <input readonly id="invite-url" />
+              </label>
+              <button class="btn sm" id="copy-link">Скопировать</button>
+            </div>
+            <div id="viewers"></div>
+          </div>
+          <div class="panel account">
+            <span class="k">Весь кабинет</span>
+            <h3>Агенты · MCP</h3>
+            <p>
+              Полный доступ ко всем проектам, настройкам, гостям и транскриптам. Подключайте только
+              доверенные приложения.
+            </p>
             <label>
-              Одноразовая ссылка на 24 часа
-              <input readonly id="invite-url" />
+              Адрес сервера · Streamable HTTP
+              <input id="agent-url" readonly />
             </label>
-            <button class="btn sm" id="copy-link">Скопировать</button>
-          </div>
-          <div id="viewers"></div>
-          <h2>Агенты · MCP</h2>
-          <p>
-            Полный доступ ко всем проектам, настройкам, гостям и транскриптам. Подключайте только
-            доверенные приложения.
-          </p>
-          <label>
-            Адрес сервера · Streamable HTTP
-            <input id="agent-url" readonly />
-          </label>
-          <p>
-            Выберите OAuth в клиенте и подтвердите вход здесь. Если клиент принимает Bearer,
-            выпустите для него отдельный токен.
-          </p>
-          <div id="consent" hidden>
-            <h3>Разрешить полный доступ ко всем проектам?</h3>
-            <p id="destination"></p>
-            <button class="btn primary" id="allow-agent">Разрешить доступ</button>
-            <a href="/admin">Отмена</a>
-          </div>
-          <label>
-            Название агента
-            <input id="agent-name" placeholder="Мой клиент" />
-          </label>
-          <button class="btn" id="issue-token">Выпустить Bearer-токен</button>
-          <div id="secret" hidden>
+            <p>
+              Выберите OAuth в клиенте и подтвердите вход здесь. Если клиент принимает Bearer,
+              выпустите для него отдельный токен.
+            </p>
+            <div id="consent" hidden>
+              <h3>Разрешить полный доступ ко всем проектам?</h3>
+              <p id="destination"></p>
+              <button class="btn primary" id="allow-agent">Разрешить доступ</button>
+              <a href="/admin">Отмена</a>
+            </div>
             <label>
-              Скопируйте сейчас. Токен показывается один раз.
-              <input readonly autocomplete="off" id="agent-token" />
+              Название агента
+              <input id="agent-name" placeholder="Мой клиент" />
             </label>
-            <button class="btn" id="copy-token">Скопировать и скрыть</button>
+            <button class="btn" id="issue-token">Выпустить Bearer-токен</button>
+            <div id="secret" hidden>
+              <label>
+                Скопируйте сейчас. Токен показывается один раз.
+                <input readonly autocomplete="off" id="agent-token" />
+              </label>
+              <button class="btn" id="copy-token">Скопировать и скрыть</button>
+            </div>
+            <div id="agents"></div>
+            <details>
+              <summary>Журнал изменений агентов</summary>
+              <div id="agent-log"></div>
+            </details>
           </div>
-          <div id="agents"></div>
-          <details>
-            <summary>Журнал изменений агентов</summary>
-            <div id="agent-log"></div>
-          </details>
         </section>
         <section id="trace">
           <h2>Транскрипты</h2>
@@ -273,7 +288,8 @@
         </section>
         <section id="setup">
           <h2>Настройки</h2>
-          <form id="settings">
+          <form id="settings" class="panel">
+            <h3>Сайт и помощник</h3>
             <div class="fields">
               <label>
                 Домен сайта

@@ -39,6 +39,7 @@ export function installation(form: HTMLFormElement, notice: HTMLElement) {
   };
   return {
     show(id: string, p: Project) {
+      form.reset();
       for (const [k, v] of Object.entries(p)) {
         const input = form.elements.namedItem(k) as HTMLInputElement | null;
         if (!input) continue;
