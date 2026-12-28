@@ -23,4 +23,5 @@ jobs:
       - run: cargo test --locked
       - run: bash tools/test-pg.sh cargo test --locked postgres_contract -- --ignored
       - run: cargo build --locked
+      - run: bash tools/test-pg.sh node tests/rybbit-api.mjs
       - run: npm run check

@@ -5,6 +5,7 @@ After=network.target
 [Service]
 WorkingDirectory=%h/.local/share/site-assistant
 EnvironmentFile=%h/.config/site-assistant/service.env
+EnvironmentFile=-%h/.config/site-assistant/rybbit.env
 ExecStart=%h/.local/share/site-assistant/site-assistant
 Restart=on-failure
 UMask=0077

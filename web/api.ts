@@ -144,8 +144,15 @@ function metricId(el?: Element) {
   return tag(el, `el_${(hash >>> 0).toString(36)}`);
 }
 
-export function track(site: string | undefined, consent: boolean, kind?: Kind) {
-  if (!consent || !site || 'rybbit' in window || document.querySelector('script[data-site-id]'))
+function track(site: string | undefined, consent: boolean, kind?: Kind) {
+  if (
+    !consent ||
+    window !== window.top ||
+    !site ||
+    !/^[a-f0-9]{12}$/i.test(site) ||
+    'rybbit' in window ||
+    document.querySelector('script[data-site-id]')
+  )
     return;
   const body = {
     site_id: site,
@@ -167,6 +174,43 @@ export function track(site: string | undefined, consent: boolean, kind?: Kind) {
     keepalive: true,
   }).catch(() => {});
 }
+
+// Landing and SDK are separate bundles. The widget owns consent once installed.
+type Views = { site?: string; consent: boolean; widget: boolean; path: string; counted: boolean };
+const viewsKey = Symbol.for('site-assistant.pageviews');
+export function pageviews(site: string | undefined, consent: boolean, widget = false) {
+  if (window !== window.top) return;
+  const host = window as Window & { [viewsKey]?: Views };
+  const previous = host[viewsKey];
+  if (previous?.widget && !widget) return;
+  const state = previous ?? { path: location.pathname, counted: false, site, consent, widget };
+  Object.assign(state, { site, consent, widget });
+  function view() {
+    if (location.pathname !== state.path) {
+      state.path = location.pathname;
+      state.counted = false;
+    }
+    if (!state.counted && state.consent && state.site) {
+      state.counted = true;
+      track(state.site, true);
+    }
+  }
+  if (!previous) {
+    host[viewsKey] = state;
+    if (window.navigation) window.navigation.addEventListener('currententrychange', view);
+    else {
+      window.addEventListener('popstate', view);
+      for (const key of ['pushState', 'replaceState'] as const) {
+        const original = history[key];
+        history[key] = function (...args) {
+          original.apply(this, args);
+          view();
+        };
+      }
+    }
+  }
+  view();
+}
 export function analytics(
   mount: HTMLElement,
   enabled: boolean,
@@ -178,7 +222,7 @@ export function analytics(
   let consent = enabled && session.get(':consent') !== 'off';
   const queue: Metric[] = [];
   const visit = session.get(':visit') || crypto.randomUUID();
-  track(site, consent);
+  pageviews(site, consent, true);
   function survey(task?: string) {
     const box = mount.shadowRoot?.querySelector<HTMLElement>('#survey');
     if (!box) return;
@@ -237,6 +281,7 @@ export function analytics(
   mount.addEventListener('site-assistant:consent', (e) => {
     consent = enabled && e instanceof CustomEvent && e.detail === true;
     session.set(':consent', consent ? 'on' : 'off');
+    pageviews(site, consent, true);
     if (!consent) {
       queue.length = 0;
       survey();
