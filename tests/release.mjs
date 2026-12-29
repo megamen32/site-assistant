@@ -20,14 +20,19 @@ const browser = await chromium.launch({
 });
 try {
   const p = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' });
-  // Explicit synthetic page handlers take precedence over this public network guard.
-  await p
-    .context()
-    .route('**/*', (route) =>
-      ['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())
-        ? route.continue()
-        : route.abort(),
-    );
+  // Keep public acceptance read-only. The widget needs its exact project config,
+  // while analytics, plans, customer submissions and inference stay synthetic or blocked.
+  const readonlyConfigUrls = new Set([
+    new URL('/v1/gearhub-dev/config', base).href,
+    new URL('/v1/gearhub/config', base).href,
+  ]);
+  await p.context().route('**/*', (route) => {
+    const request = route.request();
+    const allowed =
+      ['GET', 'HEAD', 'OPTIONS'].includes(request.method()) ||
+      (request.method() === 'POST' && readonlyConfigUrls.has(request.url()));
+    return allowed ? route.continue() : route.abort();
+  });
   p.setDefaultTimeout(9000);
   const errors = [];
   const adminRequests = [];
