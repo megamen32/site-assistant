@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { maySkipPrompt } from '../web/host.ts';
 import { actionFor, eventSource, outcome } from '../web/actions.ts';
 import { summarize } from '../web/diagnostics.ts';
 
@@ -55,3 +56,13 @@ assert.equal(outcome({ clicked: true, checks: [true] }), 'unknown');
 assert.equal(outcome({ clicked: false, checks: [] }), 'failed');
 assert.equal(outcome({ clicked: false, checks: [true, false] }), 'failed');
 assert.equal(outcome({ clicked: false, checks: [true, true] }), 'verified');
+
+for (const [siteHost, guided, approval, expected] of [
+  [false, false, 'auto', true],
+  [false, true, 'auto', false],
+  [false, false, 'always', false],
+  [true, false, 'auto', false],
+  [true, false, 'standard', false],
+  [true, true, 'auto', false],
+])
+  assert.equal(maySkipPrompt(siteHost, guided, approval), expected);

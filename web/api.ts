@@ -71,7 +71,7 @@ export function connect(api: URL) {
     return res.json();
   }
   return {
-    config: async () => parseSettings(await send('config', {})),
+    config: async (signal?: AbortSignal) => parseSettings(await send('config', {}, signal)),
     events: (batch: readonly Metric[]) => send('events', batch),
     plan: async (task: Task, nodes: readonly Control[], signal: AbortSignal) =>
       parsePlan(await send('plan', { ...task, nodes, operation: crypto.randomUUID() }, signal)),

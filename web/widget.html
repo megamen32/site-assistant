@@ -14,6 +14,20 @@
     --line: light-dark(#dae3e5, #34332f);
     --accent: light-dark(#124b47, #e6bb70);
   }
+  :host([data-host]) {
+    top: 38px;
+    right: 12px;
+    bottom: auto;
+  }
+  :host([data-host]) #panel {
+    width: min(365px, calc(100vw - 24px));
+    height: min(560px, calc(100dvh - 60px));
+  }
+  :host([data-host]) #prompt {
+    overflow-wrap: anywhere;
+    max-height: 32dvh;
+    overflow: auto;
+  }
   * {
     box-sizing: border-box;
   }
