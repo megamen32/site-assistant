@@ -14,6 +14,8 @@ CABINET_SHOTS="$HOME/qa/sa-cab-e2e" node tests/release.mjs --cabinet
 
 Для повторения сбоя запустите `bash tools/test-pg.sh node tests/installation.mjs` или `bash tools/test-pg.sh node tests/rybbit-api.mjs` с тем же `CABINET_SHOTS`. Снимки разделов и отчёта имеют суффикс `-390.png` или `-1440.png`. Приложите к сообщению о сбое команду, ширину, шаг, ожидаемое и фактическое значение. После просмотра удалите свои снимки.
 
+`tools/test-pg.sh` ограничивает один прогон PostgreSQL двумя часами (`SITE_ASSISTANT_PG_MAX_AGE_SECONDS` переопределяет лимит) и передаёт `pg_virtualenv` parent-death signal. Это важно для остановки через SIGKILL: обычный `pg_virtualenv` удаляет кластер только shell-trap'ом и оставляет сервер, если сам прогон был убит. Регрессионная проверка `bash tools/test-pg-lifecycle.sh` убивает прогон и ждёт исчезновения его каталога данных.
+
 Публичная проверка: `SITE=https://site-assistant.bezrabotnyi.com node tests/release.mjs`. Проверяет лендинг, вход и загрузку виджета. Браузер пропускает в сеть только GET, HEAD и OPTIONS; ответы модели и запись событий имитируются локально. Данные кабинета проверяются только в изолированном прогоне.
 
 ## Управление из агента
