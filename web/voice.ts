@@ -30,7 +30,7 @@ export function dictation(
     mic.setAttribute('aria-pressed', String(!!active));
   };
   mic.hidden = !available;
-  if (!available) return { busy: (_: boolean) => {} };
+  if (!available) return { busy: (_: boolean) => {}, dispose: () => {} };
   window.addEventListener('pagehide', () => {
     destroyed = true;
     clearTimeout(timer);
@@ -122,6 +122,14 @@ export function dictation(
     busy: (value: boolean) => {
       running = value;
       if (running && recorder?.state === 'recording') recorder.stop();
+      refresh();
+    },
+    dispose: () => {
+      destroyed = true;
+      clearTimeout(timer);
+      recordingStream?.getTracks().forEach((track) => track.stop());
+      recorder = undefined;
+      waiting = false;
       refresh();
     },
   };

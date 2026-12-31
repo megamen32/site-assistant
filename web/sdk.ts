@@ -203,6 +203,8 @@ async function install(script: HostScript, project: string) {
     preview?: string,
   ) {
     if (maySkipPrompt(!!host, !!guided, approval)) return Promise.resolve();
+    run.controller.signal.throwIfAborted();
+    assertRunning(run);
     question.hidden = false;
     part('#prompt').textContent = prompt;
     if (preview) {
@@ -428,10 +430,18 @@ async function install(script: HostScript, project: string) {
           contextMeter.update,
           requestBytes,
         );
+        let hostActed = false;
         const tools = host?.tools({
           signal: run.controller.signal,
           confirm: (message) => waitHuman(run, message),
-        });
+        }).map((tool) => ({
+          ...tool,
+          run: async (input: Record<string, unknown>) => {
+            const result = await tool.run(input);
+            if (!tool.readOnly) hostActed = true;
+            return result;
+          },
+        }));
         const answer = await chat({
           task,
           interrupted,
@@ -461,7 +471,7 @@ async function install(script: HostScript, project: string) {
                   });
                 },
               )),
-          acted: () => clicked || edits.length > 0,
+          acted: () => clicked || edits.length > 0 || hostActed,
           observe: trace.observer(modelId, metrics, run.task),
         });
         assertRunning(run);
@@ -528,7 +538,7 @@ async function install(script: HostScript, project: string) {
     }
   }
 
-  mountHost(host, mount, part, setOpen, stop);
+  mountHost(host, mount, part, setOpen, stop, () => voice.dispose());
   part('strong').textContent = part('#launcher span').textContent = config.name;
   const restorePanel = () => {
     const savedMode = session.get(':mode');

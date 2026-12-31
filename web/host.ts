@@ -21,6 +21,7 @@ export function mountHost(
   part: (selector: string) => HTMLElement,
   setOpen: (on: boolean) => void,
   stop: () => void,
+  dispose: () => void,
 ) {
   if (!host) return;
   mount.dataset.host = '';
@@ -33,6 +34,7 @@ export function mountHost(
   host.signal.addEventListener(
     'abort',
     () => {
+      dispose();
       stop();
       mount.remove();
     },

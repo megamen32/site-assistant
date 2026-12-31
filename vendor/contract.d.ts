@@ -56,6 +56,7 @@ export type CatalogTool = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  readOnly?: boolean;
   run: (validated: Record<string, unknown>) => string | Promise<string>;
 };
 export type Catalog = (host: CatalogHost, limit: number) => CatalogTool[];
