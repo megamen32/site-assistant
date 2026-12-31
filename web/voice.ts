@@ -11,7 +11,8 @@ export function dictation(
   let recorder: MediaRecorder | undefined;
   let waiting = false;
   let running = false;
-  let destroyed = false;
+  const pageEvents = new AbortController();
+  let lifetime = new AbortController();
   let recordingStream: MediaStream | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const policy = (
@@ -24,36 +25,50 @@ export function dictation(
     typeof MediaRecorder !== 'undefined';
   const refresh = () => {
     const active = recorder?.state === 'recording';
-    mic.disabled = running || waiting;
+    mic.disabled = lifetime.signal.aborted || running || waiting;
     mic.title = active ? 'Остановить запись' : 'Диктовать';
     mic.setAttribute('aria-label', mic.title);
     mic.setAttribute('aria-pressed', String(!!active));
   };
   mic.hidden = !available;
-  if (!available) return { busy: (_: boolean) => {} };
-  window.addEventListener('pagehide', () => {
-    destroyed = true;
+  if (!available) return { busy: (_: boolean) => {}, dispose: () => {} };
+  const reset = () => {
+    lifetime.abort();
     clearTimeout(timer);
     recordingStream?.getTracks().forEach((track) => track.stop());
-  });
-  window.addEventListener('pageshow', () => {
-    destroyed = false;
-  });
+    recordingStream = undefined;
+    if (recorder?.state === 'recording') recorder.stop();
+    recorder = undefined;
+    waiting = false;
+    refresh();
+  };
+  window.addEventListener('pagehide', reset, { signal: pageEvents.signal });
+  window.addEventListener(
+    'pageshow',
+    () => {
+      if (lifetime.signal.aborted) {
+        lifetime = new AbortController();
+        refresh();
+      }
+    },
+    { signal: pageEvents.signal },
+  );
   mic.onclick = async () => {
     if (recorder?.state === 'recording') {
       recorder.stop();
       return;
     }
-    if (running || waiting) return;
+    const { signal } = lifetime;
+    if (signal.aborted || running || waiting) return;
     waiting = true;
     refresh();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recordingStream = stream;
-      if (destroyed || running) {
+      if (signal.aborted || running) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+      recordingStream = stream;
       const mimeType = formats.find((type) => MediaRecorder.isTypeSupported(type));
       const current = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       recorder = current;
@@ -65,14 +80,15 @@ export function dictation(
         if (size > limit && current.state === 'recording') current.stop();
       };
       current.onerror = () => {
+        if (signal.aborted) return;
         stream.getTracks().forEach((track) => track.stop());
         status('Микрофон недоступен');
       };
       current.onstop = async () => {
+        if (signal.aborted) return;
         clearTimeout(timer);
         stream.getTracks().forEach((track) => track.stop());
         recordingStream = undefined;
-        if (destroyed) return;
         waiting = true;
         refresh();
         try {
@@ -86,10 +102,11 @@ export function dictation(
             body: audio,
             credentials: 'omit',
             referrerPolicy: 'no-referrer',
-            signal: AbortSignal.timeout(60000),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
           });
           if (!response.ok) throw Error();
           const { text } = await response.json();
+          if (signal.aborted) return;
           if (typeof text !== 'string' || !text.trim()) throw Error();
           draft.value = [draft.value.trim(), text.trim()]
             .filter(Boolean)
@@ -99,10 +116,12 @@ export function dictation(
           status('Диктовка добавлена в черновик');
           draft.focus();
         } catch {
-          status('Не удалось распознать запись');
+          if (!signal.aborted) status('Не удалось распознать запись');
         } finally {
-          waiting = false;
-          refresh();
+          if (!signal.aborted) {
+            waiting = false;
+            refresh();
+          }
         }
       };
       current.start(250);
@@ -111,11 +130,15 @@ export function dictation(
       }, 25000);
       status('Слушаю…');
     } catch {
-      recordingStream?.getTracks().forEach((track) => track.stop());
-      status('Микрофон недоступен');
+      if (!signal.aborted) {
+        recordingStream?.getTracks().forEach((track) => track.stop());
+        status('Микрофон недоступен');
+      }
     } finally {
-      waiting = false;
-      refresh();
+      if (!signal.aborted) {
+        waiting = false;
+        refresh();
+      }
     }
   };
   return {
@@ -123,6 +146,10 @@ export function dictation(
       running = value;
       if (running && recorder?.state === 'recording') recorder.stop();
       refresh();
+    },
+    dispose: () => {
+      pageEvents.abort();
+      reset();
     },
   };
 }

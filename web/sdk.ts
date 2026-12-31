@@ -1,3 +1,12 @@
+import {
+  maySkipPrompt,
+  runHostTools,
+  mountHost,
+  type Guide,
+  type HostScript,
+  type Run,
+} from './host';
+import { continuation, restoreContinuation } from './continuation';
 import { dictation } from './voice';
 import { meter } from './context-meter';
 import {
@@ -6,7 +15,6 @@ import {
   isMode,
   outcome,
   promptFor,
-  resume,
   type Task,
   type InterruptedCall,
   type Step,
@@ -31,21 +39,13 @@ import { bind, frame } from './catalog';
 import template from './widget.html';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-type Run = {
-  task: string;
-  controller: AbortController;
-  call?: InterruptedCall;
-  pending?: Task;
-  navigation?: AbortSignal;
-};
-type Guide = { el: Element; check: (kind: string) => void };
-
-async function install(script: HTMLScriptElement, project: string) {
+async function install(script: HostScript, project: string) {
+  const host = script.siteAssistantHost;
   if (!document.body)
     await new Promise<void>((resolve) =>
       document.addEventListener('DOMContentLoaded', () => resolve(), { once: true }),
     );
-  if (document.querySelector('site-assistant-widget')) return;
+  if (host?.signal.aborted || document.querySelector('site-assistant-widget')) return;
   const url = new URL(`/v1/${project}/`, script.src);
   const api = connect(url);
   const key = script.dataset.storage === 'off' ? null : `sa:${url.origin}:${project}`;
@@ -53,8 +53,8 @@ async function install(script: HTMLScriptElement, project: string) {
   const mount = document.createElement('site-assistant-widget');
   const root = mount.attachShadow({ mode: 'open' });
   document.body.append(mount);
-  const config = await api.config().catch(() => null);
-  if (!config) {
+  const config = await api.config(host?.signal).catch(() => null);
+  if (!config || (host && !config.agent) || host?.signal.aborted) {
     mount.remove();
     return;
   }
@@ -65,7 +65,7 @@ async function install(script: HTMLScriptElement, project: string) {
   const dev = new URL(script.src).pathname === '/dev.js';
   const agentUrl = new URL(dev ? '/dev-agent.js' : '/agent.js', url);
   let chat: ReturnType<typeof import('./agent').conversation> | undefined;
-  const page = connectPage(project);
+  const page = host ? null : connectPage(project);
   const limit = config.steps;
   const metrics = analytics(
     mount,
@@ -132,12 +132,14 @@ async function install(script: HTMLScriptElement, project: string) {
   let issuing: Element | null = null;
 
   function setOpen(on: boolean, focus = true) {
+    if (host && !on && active) stop();
     syncTheme();
     part('#panel').hidden = !on;
-    launcher.hidden = on;
+    launcher.hidden = !!host || on;
+    host?.launcher.setAttribute('aria-expanded', String(on));
     session.set(':open', String(on));
     if (on) part('#feed').scrollTop = part('#feed').scrollHeight;
-    if (focus) (on ? goal : launcher).focus();
+    if (focus) (on ? goal : (host?.launcher ?? launcher)).focus();
   }
   function status(text: string) {
     part('#status').textContent = text;
@@ -166,7 +168,12 @@ async function install(script: HTMLScriptElement, project: string) {
     metrics.flush();
   }
   function human(e: Event) {
-    if (e.composedPath().includes(mount) || !(e.target instanceof Element)) return;
+    if (
+      e.composedPath().includes(mount) ||
+      host?.launcher.contains(e.target as Node) ||
+      !(e.target instanceof Element)
+    )
+      return;
     if (e.type === 'wheel') return;
     const el = e.target.closest(
       'button,input,select,textarea,summary,a,[role=button],[role=checkbox],[data-sa-id]',
@@ -193,7 +200,9 @@ async function install(script: HTMLScriptElement, project: string) {
     guided?: { t: Target; value: Step['value'] },
     preview?: string,
   ) {
-    if (!guided && approval === 'auto') return Promise.resolve();
+    if (maySkipPrompt(!!host, !!guided, approval)) return Promise.resolve();
+    run.controller.signal.throwIfAborted();
+    assertRunning(run);
     question.hidden = false;
     part('#prompt').textContent = prompt;
     if (preview) {
@@ -219,7 +228,10 @@ async function install(script: HTMLScriptElement, project: string) {
             if (guided.value == null ? kind === 'click' : matches(guided.t, guided.value)) finish();
           },
         };
-      yes.onclick = finish;
+      yes.onclick = () => {
+        assertRunning(run);
+        finish();
+      };
       signal.addEventListener('abort', abort, { once: true });
     });
   }
@@ -307,8 +319,8 @@ async function install(script: HTMLScriptElement, project: string) {
       arm();
       issuing = el;
       try {
-        const current = attempt || node.role === 'text' || t.group ? page.snapshot() : scope;
-        const result = await apply(page, current, `${task.task}:${task.done.length}`, t, value);
+        const current = attempt || node.role === 'text' || t.group ? page!.snapshot() : scope;
+        const result = await apply(page!, current, `${task.task}:${task.done.length}`, t, value);
         if (result.replayed || result.status === 'unknown') {
           say('Проверьте результат на сайте. Повторять действие не буду.');
           return stop('Требуется проверка', 'unknown');
@@ -388,7 +400,7 @@ async function install(script: HTMLScriptElement, project: string) {
           const navigates = role === 'link' || role === 'button';
           if (navigates && task.done.includes(name))
             throw Error('Повторное нажатие отменено. Проверьте результат.');
-          const current = step === steps[0] ? scope : page.snapshot();
+          const current = step === steps[0] ? scope : page!.snapshot();
           await perform(run, task, target, step, address, more, current, !!batch);
           assertRunning(run);
           trace.add('Страница', {
@@ -416,6 +428,8 @@ async function install(script: HTMLScriptElement, project: string) {
           contextMeter.update,
           requestBytes,
         );
+        let hostActed = false;
+        const tools = runHostTools(host, run, waitHuman, () => (hostActed = true));
         const answer = await chat({
           task,
           interrupted,
@@ -423,23 +437,29 @@ async function install(script: HTMLScriptElement, project: string) {
             run.call = call;
           },
           signal: run.controller.signal,
-          ...bind(
-            page,
-            task.mode,
-            limit,
-            vision,
-            execute,
-            (message, preview) => waitHuman(run, message, undefined, preview),
-            () => assertRunning(run),
-            (name, verified) => {
-              if (!verified) clicked = true;
-              trace.add('Страница', {
-                execution: name,
-                verification: verified ? 'Прокрутка проверена' : 'Эффект неизвестен',
-              });
-            },
-          ),
-          acted: () => clicked || edits.length > 0,
+          ...(host
+            ? {
+                tools: () => tools!,
+                refresh: () => 'Use the host tools for the desktop and its site windows.',
+                takeImage: () => undefined,
+              }
+            : bind(
+                page!,
+                task.mode,
+                limit,
+                vision,
+                execute,
+                (message, preview) => waitHuman(run, message, undefined, preview),
+                () => assertRunning(run),
+                (name, verified) => {
+                  if (!verified) clicked = true;
+                  trace.add('Страница', {
+                    execution: name,
+                    verification: verified ? 'Прокрутка проверена' : 'Эффект неизвестен',
+                  });
+                },
+              )),
+          acted: () => clicked || edits.length > 0 || hostActed,
           observe: trace.observer(modelId, metrics, run.task),
         });
         assertRunning(run);
@@ -451,15 +471,16 @@ async function install(script: HTMLScriptElement, project: string) {
           );
         part('#usage').textContent =
           answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
-        if (!clicked && !edits.length) {
-          await reply(answer.text, run.controller.signal);
+        if (host || (!clicked && !edits.length)) {
+          if (hostActed && !answer.text.trim()) say('Действие отправлено. Проверьте результат.');
+          else await reply(answer.text, run.controller.signal);
           stop('Ответ получен', 'answer');
           return;
         }
       } else {
         while (true) {
           if (task.done.length >= limit) throw Error('Достигнут лимит шагов');
-          const current = frame(page, 120),
+          const current = frame(page!, 120),
             { nodes } = current;
           const plan = await api.plan(task, nodes, run.controller.signal);
           assertRunning(run);
@@ -506,6 +527,7 @@ async function install(script: HTMLScriptElement, project: string) {
     }
   }
 
+  mountHost(host, mount, part, setOpen, stop, () => voice.dispose());
   part('strong').textContent = part('#launcher span').textContent = config.name;
   const restorePanel = () => {
     const savedMode = session.get(':mode');
@@ -514,14 +536,18 @@ async function install(script: HTMLScriptElement, project: string) {
   };
   mode.onchange = () => session.set(':mode', mode.value);
   restorePanel();
-  window.addEventListener('pageshow', (e) => {
-    if (e.persisted) {
-      stop();
-      threads.restore();
-      chooseApproval(session.get(':approval'));
-      restorePanel();
-    }
-  });
+  window.addEventListener(
+    'pageshow',
+    (e) => {
+      if (e.persisted) {
+        stop();
+        threads.restore();
+        chooseApproval(session.get(':approval'));
+        restorePanel();
+      }
+    },
+    { signal: host?.signal },
+  );
   launcher.onclick = () => setOpen(true);
   part('#close').onclick = () => setOpen(false);
   part('#stop').onclick = () => stop();
@@ -544,49 +570,23 @@ async function install(script: HTMLScriptElement, project: string) {
     }
   });
   for (const type of ['pointerdown', 'keydown', 'click', 'input', 'change', 'wheel'])
-    document.addEventListener(type, human, true);
-  window.navigation?.addEventListener('navigate', (e) => {
-    if (!active?.pending || e.destination.sameDocument) return;
-    if (
-      e.navigationType === 'reload' ||
-      e.navigationType === 'traverse' ||
-      new URL(e.destination.url).origin !== location.origin
-    ) {
-      delete active.pending;
-      return;
-    }
-    active.navigation = e.signal;
-  });
-  window.addEventListener('pagehide', () => {
-    const run = active;
-    if (!run) return;
-    active = null;
-    run.controller.abort();
-    guide = null;
-    question.hidden = true;
-    busy(false);
-    if (run.pending)
-      session.set(
-        ':resume',
-        JSON.stringify({
-          ...run.pending,
-          call: run.call,
-          thread: session.get(':thread'),
-          expires: Date.now() + 45000,
-        }),
-      );
-  });
-  const saved = resume(session.get(':resume'), Date.now(), session.get(':thread'));
-  session.remove(':resume');
-  if (saved && !!saved.call === !!modelId && document.referrer.startsWith(location.origin + '/')) {
+    document.addEventListener(type, human, { capture: true, signal: host?.signal });
+  continuation(
+    () => active,
+    () => {
+      active = null;
+      guide = null;
+      question.hidden = true;
+      busy(false);
+    },
+    session,
+    host?.signal,
+  );
+  previous = restoreContinuation(session, !!modelId, previous, (initial, call) => {
     setOpen(true, false);
-    const index = previous
-      .map((l) => (l.who === 'user' ? l.text : null))
-      .lastIndexOf(saved.initial.goal);
-    previous = index < 0 ? [] : previous.slice(0, index);
-    say(`Переход после «${saved.initial.done.at(-1)}». Проверяю новую страницу.`, 'step');
-    void start(saved.initial, saved.call);
-  }
+    say(`Переход после «${initial.done.at(-1)}». Проверяю новую страницу.`, 'step');
+    void start(initial, call);
+  });
 }
 
 const script = document.currentScript;
