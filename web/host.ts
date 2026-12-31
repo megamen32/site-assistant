@@ -1,5 +1,7 @@
 import type { CatalogTool } from '../vendor/contract';
 
+export type HostTool = Omit<CatalogTool, 'readOnly'> & { readOnly?: boolean };
+
 export type AssistantHost = {
   launcher: HTMLButtonElement;
   signal: AbortSignal;
@@ -7,7 +9,7 @@ export type AssistantHost = {
   tools(context: {
     signal: AbortSignal;
     confirm: (message: string) => Promise<void>;
-  }): CatalogTool[];
+  }): HostTool[];
 };
 
 export type HostScript = HTMLScriptElement & { siteAssistantHost?: AssistantHost };
@@ -41,4 +43,21 @@ export function mountHost(
     { once: true },
   );
   host.ready();
+}
+
+export function trackHostTools(tools: HostTool[] | undefined, acted: () => void) {
+  return tools?.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    run: async (input: Record<string, unknown>) => {
+      const result = await tool.run(input);
+      if (!tool.readOnly) acted();
+      return result;
+    },
+  }));
+}
+
+export function hostTools(host: AssistantHost | undefined, signal: AbortSignal, confirm: (message: string) => Promise<void>, acted: () => void) {
+  return trackHostTools(host?.tools({ signal, confirm }), acted);
 }

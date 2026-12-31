@@ -1,4 +1,4 @@
-import { maySkipPrompt, mountHost, type HostScript } from './host';
+import { maySkipPrompt, hostTools, mountHost, type HostScript } from './host';
 import { continuation, restoreContinuation } from './continuation';
 import { dictation } from './voice';
 import { meter } from './context-meter';
@@ -431,19 +431,7 @@ async function install(script: HostScript, project: string) {
           requestBytes,
         );
         let hostActed = false;
-        const tools = host
-          ?.tools({
-            signal: run.controller.signal,
-            confirm: (message) => waitHuman(run, message),
-          })
-          .map((tool) => ({
-            ...tool,
-            run: async (input: Record<string, unknown>) => {
-              const result = await tool.run(input);
-              if (!tool.readOnly) hostActed = true;
-              return result;
-            },
-          }));
+        const tools = hostTools(host, run.controller.signal, (message) => waitHuman(run, message), () => (hostActed = true));
         const answer = await chat({
           task,
           interrupted,
