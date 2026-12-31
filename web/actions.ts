@@ -16,6 +16,7 @@ export type InterruptedCall = {
   input: unknown;
   remaining: number;
 };
+
 export type Settings = Readonly<{
   agent?: string;
   vision?: boolean;

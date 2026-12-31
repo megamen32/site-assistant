@@ -1,4 +1,11 @@
-import { maySkipPrompt, hostTools, mountHost, type HostScript } from './host';
+import {
+  maySkipPrompt,
+  runHostTools,
+  mountHost,
+  type Guide,
+  type HostScript,
+  type Run,
+} from './host';
 import { continuation, restoreContinuation } from './continuation';
 import { dictation } from './voice';
 import { meter } from './context-meter';
@@ -32,15 +39,6 @@ import { bind, frame } from './catalog';
 import template from './widget.html';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-type Run = {
-  task: string;
-  controller: AbortController;
-  call?: InterruptedCall;
-  pending?: Task;
-  navigation?: AbortSignal;
-};
-type Guide = { el: Element; check: (kind: string) => void };
-
 async function install(script: HostScript, project: string) {
   const host = script.siteAssistantHost;
   if (!document.body)
@@ -431,7 +429,7 @@ async function install(script: HostScript, project: string) {
           requestBytes,
         );
         let hostActed = false;
-        const tools = hostTools(host, run.controller.signal, (message) => waitHuman(run, message), () => (hostActed = true));
+        const tools = runHostTools(host, run, waitHuman, () => (hostActed = true));
         const answer = await chat({
           task,
           interrupted,

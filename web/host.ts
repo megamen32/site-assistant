@@ -1,4 +1,14 @@
 import type { CatalogTool } from '../vendor/contract';
+import type { InterruptedCall, Task } from './actions';
+
+export type Run = {
+  task: string;
+  controller: AbortController;
+  call?: InterruptedCall;
+  pending?: Task;
+  navigation?: AbortSignal;
+};
+export type Guide = { el: Element; check: (kind: string) => void };
 
 export type HostTool = Omit<CatalogTool, 'readOnly'> & { readOnly?: boolean };
 
@@ -6,10 +16,7 @@ export type AssistantHost = {
   launcher: HTMLButtonElement;
   signal: AbortSignal;
   ready: () => void;
-  tools(context: {
-    signal: AbortSignal;
-    confirm: (message: string) => Promise<void>;
-  }): HostTool[];
+  tools(context: { signal: AbortSignal; confirm: (message: string) => Promise<void> }): HostTool[];
 };
 
 export type HostScript = HTMLScriptElement & { siteAssistantHost?: AssistantHost };
@@ -58,6 +65,20 @@ export function trackHostTools(tools: HostTool[] | undefined, acted: () => void)
   }));
 }
 
-export function hostTools(host: AssistantHost | undefined, signal: AbortSignal, confirm: (message: string) => Promise<void>, acted: () => void) {
+export function hostTools(
+  host: AssistantHost | undefined,
+  signal: AbortSignal,
+  confirm: (message: string) => Promise<void>,
+  acted: () => void,
+) {
   return trackHostTools(host?.tools({ signal, confirm }), acted);
+}
+
+export function runHostTools<R extends { controller: { signal: AbortSignal } }>(
+  host: AssistantHost | undefined,
+  run: R,
+  confirm: (run: R, message: string) => Promise<void>,
+  acted: () => void,
+) {
+  return hostTools(host, run.controller.signal, (message) => confirm(run, message), acted);
 }
