@@ -472,7 +472,8 @@ async function install(script: HostScript, project: string) {
         part('#usage').textContent =
           answer.tokens !== undefined ? `${answer.tokens} токенов за запрос` : '';
         if (host || (!clicked && !edits.length)) {
-          await reply(answer.text, run.controller.signal);
+          if (hostActed && !answer.text.trim()) say('Действие отправлено. Проверьте результат.');
+          else await reply(answer.text, run.controller.signal);
           stop('Ответ получен', 'answer');
           return;
         }
